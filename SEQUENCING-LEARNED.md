@@ -27,13 +27,16 @@ file is what to do differently because of it.
 Facts about the code as built that differ from what the Plan's sketches show, or that the
 Plan does not mention.
 
-- The implementation branch's three fix commits have different hashes from `analysis/fix/sequencing-review-bugs` (they were cherry-picked); G1 baseline is 299 tests, 1 skipped (`drools-model-compiler` 219; `test-compiler-integration` 80, 1 skipped). Verified by the G1 run. [0.3]
+- The implementation branch's three fix commits have different hashes from `analysis/fix/sequencing-review-bugs` (they were cherry-picked). G1 baseline since 0.2 is 301 tests, 1 skipped (`drools-model-compiler` 219; `test-compiler-integration` 82, 1 skipped); the Breakdown's "299" predates `ZeroAllocationTest`. Verified by the G1 run. [0.3, 0.2]
+- The test fixture `AlphaConstraint.getRequiredDeclarations()` returns `new Declaration[0]`, and `DynamicFilter.assertObject` calls it on every delivery: 16 bytes per signal that C2 removes and C1 does not. A `ZeroAllocationTest` case that fails only under C1 may be this, not the engine. Verified by a C1 run and a non-allocating constraint. [0.2]
 
 ## Traps
 
 Mistakes that were made, or nearly made, and how to avoid each.
 
 - A benchmark that runs a session must have a logback configuration with a level above DEBUG on the classpath, or each operation logs agenda state to stdout and the figure is about 40 times too low with no error; `run.sh` writes `target/logback.xml` for this. Verified: 14,317 ops/s without it, 670,079 with it. [0.1]
+- `-DargLine=...` never reaches the surefire fork here (`kie-parent` hard-codes `<argLine>`), and the run passes as if the flag had applied. Pass JVM flags to a test run with `JAVA_TOOL_OPTIONS`, and check `java.vm.info` in the surefire XML report. Verified: `-DargLine=-Xint` ran in "mixed mode". [0.2]
+- In an allocation measurement, build the test's own objects before the first counter read: `new BEvent(i, "b")` inside the window added 40 bytes (the event and the boxed `Integer`). [0.2]
 - The `~/.m2` 999-SNAPSHOT jars of drools-core and drools-base are older than the module output of this checkout (the jar's `SequenceNodeMemory` lacks members of the fix commits). Any classpath built for a run puts `target/classes` of each module first. Verified with `javap` on both. [0.1]
 
 ## Performance
@@ -49,6 +52,7 @@ What made a chunk go smoothly or badly: commands, build order, what to read firs
 a search was misleading.
 
 - `./sequencing-review-bench/run.sh` only works after the modules it compiles against are built (since 0.1: `drools-model-compiler` and what it depends on, not only `drools-base`); the G1 suite command compiles them, so run G1 first. Its `target/` is git-ignored. Verified by running it. [0.3, 0.1]
+- To show that a zero-allocation result is not the JIT's doing, run the case with `JAVA_TOOL_OPTIONS=-XX:TieredStopAtLevel=1` (C1 removes no allocation); `-XX:-DoEscapeAnalysis -XX:-EliminateAllocations` was not enough to make C2 keep the fixture's empty array. [0.2]
 - A full `run.sh` (all 25 benchmark rows) takes about 12 minutes; run it in the background and poll the log. A single benchmark with `-f 1 -wi 1 -i 1` takes about 15 seconds including the Maven classpath step. [0.1]
 - A benchmark's `@TearDown` that compares completions with operations is how to know a session benchmark ran its sequence; it failed correctly when a filter was made unmatchable (`operations 1426539, completions 0`). Copy it into every later session benchmark. [0.1]
 - `SessionSupport` has one method and no filter helper; its first caller (2.1b) builds each filter as `new Pattern(0, new ClassObjectType(type), text)` with `addConstraint(new SessionSupport.AlphaConstraint(...))`. [0.1]
