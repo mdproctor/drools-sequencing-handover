@@ -161,13 +161,14 @@ These are "the two setup commands". A document is read as a file of the working 
 **Plan:** Phase 1.2
 **Gates:** G1, G2, G3, G6, G7
 **Depends on:** 0.2
-**Files:** `SRC/DynamicFilter.java`, `drools-base/src/main/java/org/drools/base/rule/constraint/CombinedConstraint.java`, `TEST/ZeroAllocationTest.java`
+**Files:** `SRC/DynamicFilter.java`, `drools-base/src/main/java/org/drools/base/rule/constraint/BetaConstraint.java`, `drools-base/src/main/java/org/drools/base/rule/constraint/CombinedConstraint.java`, `SRC_MC/constraints/LambdaConstraint.java`, `TEST/ZeroAllocationTest.java`
 **Do:**
 1. `DynamicFilter`: add `private final boolean hasDeclarations`, `private final BetaConstraint<ContextEntry> betaConstraint` and `private final ContextEntry betaContextEntry`, all set in the constructor. When `hasDeclarations` is false the last two are null. When it is true and the constraint is not a `BetaConstraint`, the constructor throws the `IllegalStateException` that `test()` throws today; otherwise `betaConstraint` is the cast constraint and `betaContextEntry = betaConstraint.createContext()`.
 2. Replace the `getRequiredDeclarations().length == 0` test in `assertObject()` with `!hasDeclarations`.
-3. In the second loop, the one of a filter that tests the left tuple, replace the call of `test(...)` with reuse: `betaContextEntry.updateFromTuple(valueResolver, current.getAnchorTuple())` then `betaConstraint.isAllowedCachedLeft(betaContextEntry, factHandle)`. Do not use `isAllowedCachedRight`. Delete `test()`. The rest of both loops (the read of the next adapter and the stamp test) is not changed.
-4. `CombinedConstraint`: `CombinedContextEntry` holds a `ContextEntry[]` parallel to `constraints`, with an entry at each beta child's position and null at each alpha child's, created in `createContext()`; `updateFromTuple` updates each non-null entry; `isAllowedCachedLeft` reuses them and calls no `createContext()`.
-5. `ZeroAllocationTest`: add a beta-constrained step with two constraints.
+3. In the second loop, the one of a filter that tests the left tuple, replace the call of `test(...)` with `betaConstraint.isAllowedLeft(betaContextEntry, current.getAnchorTuple(), factHandle, valueResolver)`. Do not use `isAllowedCachedRight`. Delete `test()`. After the walk, call `betaContextEntry.resetTuple()` so the filter does not keep the last left tuple reachable. The rest of both loops (the read of the next adapter and the stamp test) is not changed.
+4. `BetaConstraint`: add `default boolean isAllowedLeft(C context, BaseTuple tuple, FactHandle handle, ValueResolver valueResolver)` that fills the context from the tuple and calls `isAllowedCachedLeft`. `LambdaConstraint` overrides it and calls its evaluator with the tuple directly — no context store, no allocation. `CombinedConstraint` overrides it and passes the tuple to each child through the child's own `isAllowedLeft`, with the per-child contexts.
+5. `CombinedConstraint`: `CombinedContextEntry` holds a `ContextEntry[]` parallel to `constraints`, with an entry at each beta child's position and null at each alpha child's, created in `createContext()`; `isAllowedLeft` passes the tuple to each child through the child's own `isAllowedLeft` and calls no `createContext()`.
+6. `ZeroAllocationTest`: add a beta-constrained step with two constraints.
 
 **Verify:**
 - Search: no `createContext()` call reachable from `DynamicFilter.assertObject()` (check `DynamicFilter` and `CombinedConstraint.isAllowedCachedLeft`).
@@ -975,7 +976,7 @@ These are "the two setup commands". A document is read as a file of the working 
 **Depends on:** 6.21, 6.11
 **Files:** `SRC/DynamicFilter.java`, `TEST/PhreakSequencerDynamicFilterTest.java` (new)
 **Do:**
-1. Add `private void assertObjectBeta(FactHandle factHandle, long deliveryMark, ValueResolver valueResolver)` and move the second branch of `assertObject` into it without rewriting it: the read of `end`, the loop that passes over a null slot and an adapter whose stamp is not below the mark, `betaContextEntry.updateFromTuple` with the adapter's anchor tuple, `betaConstraint.isAllowedCachedLeft` and `receive`.
+1. Add `private void assertObjectBeta(FactHandle factHandle, long deliveryMark, ValueResolver valueResolver)` and move the second branch of `assertObject` into it without rewriting it: the read of `end`, the loop that passes over a null slot and an adapter whose stamp is not below the mark, `betaConstraint.isAllowedLeft(betaContextEntry, adapter.getAnchorTuple(), factHandle, valueResolver)` and `receive`; after the loop, `betaContextEntry.resetTuple()`.
 2. `assertObject` keeps its `deliveryMark` argument and the alpha branch as they are; its `else` branch becomes the one call `assertObjectBeta(factHandle, deliveryMark, valueResolver)`. `DynamicFilter` has no mark of its own (Plan 1.6).
 
 **Verify:**

@@ -225,15 +225,17 @@ Constructor: if hasDeclarations → the constraint must be a BetaConstraint (els
              betaConstraint = the cast constraint; betaContextEntry = betaConstraint.createContext();
 
 beta path of assertObject, per adapter:
-  betaContextEntry.updateFromTuple(valueResolver, anchorTuple);        // reuse, don't recreate
-  if (betaConstraint.isAllowedCachedLeft(betaContextEntry, factHandle)) current.receive(valueResolver, factHandle);
+  if (betaConstraint.isAllowedLeft(betaContextEntry, anchorTuple, factHandle, valueResolver))
+      current.receive(valueResolver, factHandle);
+after the walk:
+  betaContextEntry.resetTuple();     // the filter outlives every left tuple; don't keep the last one reachable
 ```
 
-The call is `isAllowedCachedLeft(context, factHandle)`: the context caches the left tuple and the event is the right-hand fact. `isAllowedCachedRight` is the opposite direction and `CombinedConstraint.isAllowedCachedRight` throws (DOC-1).
+**`BetaConstraint.isAllowedLeft`:** A default method that fills the context from the tuple and calls `isAllowedCachedLeft`: one call per adapter replaces the two (`updateFromTuple` + `isAllowedCachedLeft`). `LambdaConstraint` overrides it and calls its evaluator with the tuple directly — no context store, no allocation — because filling the context costs two barriered reference stores per tuple into a long-lived object, while the per-call context of the PR was scalar-replaced by C2 and cost nothing. `CombinedConstraint` overrides it and passes the tuple to each child through the child's own `isAllowedLeft`, with the per-child contexts of `CombinedContextEntry`. `isAllowedCachedRight` is the opposite direction and `CombinedConstraint.isAllowedCachedRight` throws (DOC-1).
 
-**`CombinedConstraint`:** A step with more than one constraint is wrapped in `CombinedConstraint` (`PhreakNodeFactory.buildSequenceNode`). Its `isAllowedCachedLeft` calls `createContext()` on every beta child on every evaluation, so caching the outer context alone leaves the allocation in place (ACC-10). `CombinedContextEntry` holds a `ContextEntry[]` parallel to the constraint array, with an entry at each beta child's position and null at each alpha child's, created in `CombinedConstraint.createContext()`; `updateFromTuple` updates each non-null entry; `isAllowedCachedLeft` reuses them. The decision between the alpha and the beta path is `hasDeclarations`, not `instanceof`: a `CombinedConstraint` is always a `BetaConstraint`, including when every child is alpha. The private `DynamicFilter.test()` is deleted; its two calls are inline in the beta loop, which 6.15 moves into its own method. The walk itself (every linked adapter, the stamp test; 1.6) is not changed here.
+**`CombinedConstraint`:** A step with more than one constraint is wrapped in `CombinedConstraint` (`PhreakNodeFactory.buildSequenceNode`). Its `isAllowedCachedLeft` calls `createContext()` on every beta child on every evaluation, so caching the outer context alone leaves the allocation in place (ACC-10). `CombinedContextEntry` holds a `ContextEntry[]` parallel to the constraint array, with an entry at each beta child's position and null at each alpha child's, created in `CombinedConstraint.createContext()`; `isAllowedLeft` passes the tuple to each child through the child's own `isAllowedLeft`. The decision between the alpha and the beta path is `hasDeclarations`, not `instanceof`: a `CombinedConstraint` is always a `BetaConstraint`, including when every child is alpha. The private `DynamicFilter.test()` is deleted; its two calls are replaced by the single `isAllowedLeft` call in the beta loop, which 6.15 moves into its own method. The walk itself (every linked adapter, the stamp test; 1.6) is not changed here.
 
-**Files (additional):** `drools-base/.../rule/constraint/CombinedConstraint.java`
+**Files (additional):** `drools-base/.../rule/constraint/BetaConstraint.java`, `drools-base/.../rule/constraint/CombinedConstraint.java`, `drools-model/.../constraints/LambdaConstraint.java`
 
 **Check:** No `createContext()` call is reachable from `DynamicFilter.assertObject()`. The zero-allocation test (0.2) is extended with a beta-constrained step that has two constraints, and passes.
 
@@ -2747,7 +2749,7 @@ public void assertObject(FactHandle factHandle, ValueResolver valueResolver, lon
     }
 }
 ```
-`assertObjectBeta` is the beta branch exactly as 6.1 and 1.2 left it, moved and not rewritten: the same walk as the alpha branch (its own `end`, read before the loop), and for each slot that is not null and whose adapter's stamp is below the mark, `betaContextEntry.updateFromTuple(valueResolver, adapter.getAnchorTuple())`, then `betaConstraint.isAllowedCachedLeft(betaContextEntry, factHandle)`, then `receive` when it is true.
+`assertObjectBeta` is the beta branch exactly as 6.1 and 1.2 left it, moved and not rewritten: the same walk as the alpha branch (its own `end`, read before the loop), and for each slot that is not null and whose adapter's stamp is below the mark, `betaConstraint.isAllowedLeft(betaContextEntry, adapter.getAnchorTuple(), factHandle, valueResolver)`, then `receive` when it is true; after the walk, `betaContextEntry.resetTuple()`.
 
 **Invariants:**
 1. `DynamicFilter` has no mark of its own. `assertObject` receives the event's mark as an argument (1.6) and passes it unchanged to `assertObjectBeta`.
