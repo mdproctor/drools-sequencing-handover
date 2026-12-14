@@ -1995,9 +1995,9 @@ public void assertObject(FactHandle factHandle, ValueResolver valueResolver, lon
         for (int i = 0; i < end; i++) {
             SignalAdapter a = adapters[i];
             if (a == null || a.getRegistrationStamp() >= deliveryMark) continue;
-            betaContextEntry.updateFromTuple(valueResolver, a.getAnchorTuple());
-            if (betaConstraint.isAllowedCachedLeft(betaContextEntry, factHandle)) a.receive(valueResolver, factHandle);
+            if (betaConstraint.isAllowedLeft(betaContextEntry, a.getAnchorTuple(), factHandle, valueResolver)) a.receive(valueResolver, factHandle);
         }
+        betaContextEntry.resetTuple();                       // the filter outlives every left tuple (1.2)
     }
 }
 
@@ -2027,19 +2027,40 @@ public boolean isEmpty() { return registered == 0; }         // as in 1.6; getSi
 - An adapter removed during the walk is a null in a slot the walk has visited or has still to visit; either way it receives nothing more.
 - An inner walk of the same filter reads its own `end`, which is not below the outer one, and has its own mark, which is above the outer one. It reaches adapters the outer walk has still to visit; an adapter it advances leaves a null, and the outer event does not reach that tuple on this filter, because the inner event went first (1.6, item 4).
 
-With this, no left tuple advances twice on one event, no adapter receives one event twice, and no removed adapter receives it at all. The cost per adapter is one null check and one compare, with no store; per walk, nothing; and, after a delivery in which an adapter left the filter, one pass from the lowest freed slot to the end, which makes no call.
+With this, no left tuple advances twice on one event, no adapter receives one event twice, and no removed adapter receives it at all. The cost per adapter is one null check and one compare, with no store; per walk, a small fixed cost ("Measured", below); and, after a delivery in which an adapter left the filter, one pass from the lowest freed slot to the end, which makes no call.
+
+**The adapter caches its anchor tuple.** The beta walk reads the left tuple of every waiting adapter. `SignalAdapter` reads it once, in its constructor, into a final field, and `getAnchorTuple()` returns the field:
+```java
+private final BaseTuple anchorTuple;      // = memory.getSequencerMemory().getLeftTuple()
+```
+The tuple cannot change while the adapter exists: `SequenceMemory.sequencerMemory` and `SequencerMemoryImpl.lt` are both final. Without the field each adapter costs three dependent loads (sequence memory, sequencer memory, left tuple) on every event, to reach a value that never changes. The field is one reference per adapter, keeps nothing reachable that the adapter did not already reach through its memory, and adds nothing to activation or deactivation.
 
 **`isEmpty` during a delivery.** While a delivery is in progress `size` counts freed slots, so it does not say whether an adapter is registered. The filter keeps the `int registered` of 1.6, incremented in `addSignalAdapter` and decremented in `removeSignalAdapter`, and `isEmpty()` reads it. The active-filter bit (6.13 Tier 1, 6.21) is set and cleared on that count, not on `size`.
 
 **The one permitted allocation.** The array grows by doubling, and only when a step holds more left tuples than it ever has. That is on step activation, not on the signal path. The zero-allocation test warms to the peak tuple count first.
 
-**Scope.** This section changes adapters only: the linked-list base class is removed from `SignalAdapter`, which gets `int slot` and keeps `registered(stamp)`, `unregistered()`, `isRegistered()`, `getRegistrationStamp()` and `UNREGISTERED` as they are. The retired chain of 1.6 is removed with the list: `DynamicFilter.retired` (the head of the chain) and the test whether an adapter is linked in `addSignalAdapter`, and, on `SignalAdapter`, `retired`, `nextRetired`, `isRetired()`, `retire(SignalAdapter)` and `clearRetired()`. In `DynamicFilter`, `registered`, `isEmpty()`, the two shared arrays, both constructors and `sweepRetired()` stay, the last with the body above. The node memory's count, epoch and mark, `SequencerMemory.getRegistrationStamp()` and the mark and stamp arguments of `assertObject` and `addSignalAdapter` (1.6) do not change. `DynamicFilter` lost its own linked-list base class in 1.6 (6.13 Tier 1), which is applied before this section.
+**Scope.** This section changes adapters only: the linked-list base class is removed from `SignalAdapter`, which gets `int slot` and `final BaseTuple anchorTuple` and keeps `registered(stamp)`, `unregistered()`, `isRegistered()`, `getRegistrationStamp()` and `UNREGISTERED` as they are. The retired chain of 1.6 is removed with the list: `DynamicFilter.retired` (the head of the chain) and the test whether an adapter is linked in `addSignalAdapter`, and, on `SignalAdapter`, `retired`, `nextRetired`, `isRetired()`, `retire(SignalAdapter)` and `clearRetired()`. In `DynamicFilter`, `registered`, `isEmpty()`, the two shared arrays, both constructors and `sweepRetired()` stay, the last with the body above. The node memory's count, epoch and mark, `SequencerMemory.getRegistrationStamp()` and the mark and stamp arguments of `assertObject` and `addSignalAdapter` (1.6) do not change. `DynamicFilter` lost its own linked-list base class in 1.6 (6.13 Tier 1), which is applied before this section.
 
 **Why this is better:**
-- **Zero pointer chasing.** The `adapters[]` array is a contiguous block of references.
+- **Fewer dependent loads.** The walk takes the next adapter from a contiguous block of references, not from the adapter before it, and reads the tuple from the adapter. It still loads each adapter, for its stamp and its tuple.
 - **No linked-list node overhead.** Each `AbstractLinkedListNode` adds `prev`/`next` fields to every SignalAdapter.
 - **Add and remove are O(1)** with two or three stores.
 - **No bound.** Any number of left tuples can wait in one step.
+
+**Measured** (JDK 21.0.12, Apple M2; journal 6.1 and commit `c25d7fc4612`):
+
+| Benchmark | PR baseline | List, before 6.1 | Array | Array and cached tuple |
+|---|---|---|---|---|
+| `stepCorrelation` 10,000 (ops/s, higher is better) | 11,113 ± 310 | 10,613 / 10,687 | 8,094 / 8,108 | 11,223 |
+| `betaFilterLinear` 10,000 (ns) | 69,449 ± 3,707 | 67,782 / 68,425 | 33,787 / 34,274 | 24,076 |
+| `betaFilterLinear` 100 (ns) | 245.6 ± 6.2 | 238.9 / 235.9 | 227.7 / 227.0 | 181.4 |
+| `betaFilterLinear` 1 (ns) | 8.52 ± 0.34 | 8.72 / 8.71 | 9.91 / 9.87 | 9.89 ± 0.10 |
+
+The array without the cached tuple is slower than the list in a session, although the micro-benchmark halves: the loads from each adapter to its tuple dominate there. The two are equal under Epsilon GC, which moves no object; that the default collector had placed the list's objects in walk order is inferred from this, not observed.
+
+**The cost at one waiting tuple is accepted.** The array adds about 1.2 ns to a walk and saves about 0.6 ns for each waiting tuple, so by these figures it breaks even at about three. A special case for one tuple would put a branch on every walk to save about 1 ns. The row `betaFilterLinear` 1 therefore has a recorded exception, with its limit, in Breakdown 6a.G. The cause of the fixed cost is not established: the part attributed to C2's safepoint handling of the counted loop has no measurement on record.
+
+**Rejected: parallel `stamps` and `anchors` arrays in the filter** (prototype S, journal 6.1). They spare the walk the load of each adapter, which pays only when the adapters do not fit in cache. Against the cached tuple, S is faster at 10,000 tuples (18,709 to 18,798 ns) and slower at 100 (200.3 to 201.9 ns) and at 1 (10.44 to 10.52 ns), and it made `stepTransitionPr` 31% slower than the list, measured before 6.21. At the counts where it wins, the linear walk is itself the cost (6.13 Tier 4).
 
 **Tests:** 100 left tuples in one step all receive an event; a hand-wired circuit where two gates of one step share a filter advances one step per event, not two; an adapter added by a restart to the same step does not receive the event that restarted it; no early exit: one step with two single-input gates on the same filter, each with `VetoSignalProcessor` as its output, and two left tuples, so the filter holds four adapters; one event restarts each tuple exactly once (`getStepEpoch()` of each sequence memory advances by one). The re-registered adapters of the tuple that was restarted first lie beyond the end of the walk, and the adapters of the other tuple are still in their slots. The four `bug10_*` tests, the six `bug11_*` tests and the two `bug12_*` tests keep passing (1.6). Three more for the fixed positions, in `SequencingReviewReproducerTest`, each reading the filter through two public accessors that replace `getSignalAdapters()`, `slotsInUse()` (`size`) and `adapterAt(int slot)`: `bug11_slotFreedDuringADeliveryIsClosedWhenTheDeliveryEnds` (three left tuples on one filter; the event advances the second; after the delivery the filter holds two adapters in slots 0 and 1, each adapter's `slot` is its index, and a second event reaches both); `bug11_slotsFreedByANestedDeliveryStayFreedUntilTheOuterDeliveryEnds` (the scenario of `bug11_adapterRemovedByANestedDeliveryDoesNotReceiveTheOuterEvent`, with an assertion made from inside the outer delivery, after the inner one has returned, that `size` is still three and every slot is null, and after the outer delivery that `size` is zero); `bug11_adapterRemovedOutsideADeliveryLeavesNoFreedSlot` (delete the driving fact of the first of three left tuples and fire; `size` is two and no slot is null).
 
@@ -2081,6 +2102,7 @@ public class SignalAdapter {
     private final SequenceMemory memory;     // final
     private final boolean records;           // final (3.7)
     private final DynamicFilter filter;      // final (6.21)
+    private final BaseTuple anchorTuple;     // final (6.1)
     int slot;                                // position in the filter's adapter array (6.1) — changes when a slot is filled from the end
     private long registrationStamp;          // the node's count when the adapter was registered on its filter (1.6)
     private boolean active;                  // registered on its filter (6.21; until then the stamp says so, 1.6)
@@ -2325,7 +2347,7 @@ Every field set once at construction time must be `final`. This is not just defe
 | Class | Fields |
 |-------|--------|
 | LogicGate | `gateIndex`, `allMatched`, `op`, `predicate`, `filterIndexes`, `signalAdapterIndexes`, `statusCanRevert` |
-| SignalAdapter | `output`, `signalBitIndex`, `signalBitMask`, `filterIndex`, `memory`, `records`, `filter` (6.21) |
+| SignalAdapter | `output`, `signalBitIndex`, `signalBitMask`, `filterIndex`, `memory`, `records`, `filter` (6.21), `anchorTuple` (6.1) |
 | ConditionalSignalCounter | `counterIndex`, `matchedBit`, `constraint` |
 | TerminatingSignalProcessor | (singleton) |
 | VetoSignalProcessor | (singleton) |
@@ -2670,6 +2692,8 @@ Dimension 10 asks for cost proportional to matches, not candidates (PERF-4).
 - Filters without such a constraint keep the dense array of 6.1.
 
 The table costs nothing per event at one tuple and is decisive at thousands.
+
+**Large counts call for this table, not for more work on the layout of the walk.** With the array and the cached tuple of 6.1 the walk takes 24,076 ns per event at 10,000 tuples, and the best layout measured (prototype S, 6.1) about 18,750; the keyed prototype takes 21.5 (`betaFilterIndexed`, `baseline.txt`, same machine). A layout makes each test cheaper; the table avoids the tests that cannot match. The prototype covers equality only and its figure leaves out the cost of keeping the table. If thousands of tuples waiting in one step is a normal load, this section is to be specified and scheduled after Phase 6a.
 
 #### Summary: scaling behaviour
 

@@ -301,6 +301,7 @@ These are "the two setup commands". A document is read as a file of the working 
 2. `SignalAdapter`: remove the linked-list base class; add `int slot`. Delete the retired chain with it: `retired`, `nextRetired`, `isRetired()`, `retire(SignalAdapter)` and `clearRetired()`. `registered(stamp)`, `unregistered()`, `isRegistered()`, `getRegistrationStamp()` and `UNREGISTERED` stay.
 3. `assertObject`: write the walk twice, once for a filter that does not test the left tuple and once for one that does, each as in the Plan: read `end = size`, loop `i` from `0` to `end - 1`, and pass over a null slot and an adapter whose stamp is not below `deliveryMark` with `continue`. The walk keeps no count, has no `try`, and stores nothing in an adapter, as before. There is no `break`: neither loop ends early (Plan 6.1, "The rule of 1.6, for an array"). The second loop stays inline in `assertObject` until 6.15 moves it; do not create `assertObjectBeta` here.
 4. Remove `getSignalAdapters()`; `isEmpty()` stays (`registered == 0`). Replace each `getSignalAdapters().isEmpty()` that remains (`ReviewBenchmarks.java`; the engine's own were replaced by the third fix commit) with `isEmpty()`. Add two public accessors in place of `getSignalAdapters()`, for the tests, which are in another package: `int slotsInUse()` (`size`) and `SignalAdapter adapterAt(int slot)`.
+5. `SignalAdapter`: add `private final BaseTuple anchorTuple`, assigned in the constructor from `memory.getSequencerMemory().getLeftTuple()`; `getAnchorTuple()` returns it (Plan 6.1, "The adapter caches its anchor tuple"). Applied after the chunk, in commit `c25d7fc4612`.
 
 **Verify:**
 - Search: no `getNext()` called on a `SignalAdapter`; no `getSignalAdapters()` on a `DynamicFilter`.
@@ -356,6 +357,8 @@ These are "the two setup commands". A document is read as a file of the working 
 - G9 rows of Comparison section 4: 4.4 #3 → chunk 6.20, `GatesTest`.
 
 **Verify:** G10: no benchmark in `baseline.txt` is worse than its baseline by the rule of G10; `ZeroAllocationTest` passes.
+
+**G10 exception, one row:** `betaFilterLinear` with 1 tuple is judged against 9.89 ± 0.10 ns/op (JDK 21.0.12, Apple M2, commit `c25d7fc4612`) in place of its baseline of 8.52 ± 0.34, by the same rule: it fails when it is worse than 9.89 by more than the two error terms added together. Reason: Plan 6.1, "The cost at one waiting tuple is accepted". It holds for this gate and every later G10, including 5.5. It covers no other row, and `baseline.txt` is not edited for it. On another machine or JDK the figure is measured again at that commit.
 
 ---
 
