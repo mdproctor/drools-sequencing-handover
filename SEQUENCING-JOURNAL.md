@@ -203,3 +203,23 @@ Cause, by elimination and profile (`stepCorrelation` 10,000): not the sweep (a s
 **Pivots:** none
 **Open:** nothing new.
 **Squash group:** none (empty commit); audit belongs with "jit-and-layout: 6a"
+
+### Future work — keyed lookup for beta-constrained steps
+Not a chunk: added by the documentation maintainer after the review of 6.1. Nothing in `drools/` changed for it.
+**Carried forward:** As the 6.12 entry, which stays the state of the work, with these changes. The branch in `drools/` is at `c25d7fc4612` (the 6.1 correction: `SignalAdapter` holds its tuple in `final BaseTuple anchorTuple`). **The 6.1 G10 decision is made** and is no longer open for 6a.G: the array and the cached tuple are kept, prototype S is not taken, and `betaFilterLinear` with 1 tuple has a recorded exception (Plan 6.1, Breakdown 6a.G, commit `61054f6`). Still open for 6a.G: the `stepTransitionPr` Verify fault (6.21 entry), and re-recording `baseline.txt` on the PR base with the corrected `run.sh` (`ed20667`).
+**What changed:** nothing. The idea, for after 6a.G and **not to be implemented in any chunk**: choose how a beta-constrained step finds its tuples by the kind of constraint, when the rule is built. An equality between an event field and a tuple value takes a keyed table; every other constraint keeps the array walk of 6.1. Analysis and the missing parts of the design: Plan 6.13 Tier 4.
+**Why the constraint and not the size:** on the cost of finding a tuple alone, no count was measured at which the walk clearly wins (ns per event; walk from `c25d7fc4612`, table from `betaFilterIndexed` in `baseline.txt`, so not the same run):
+
+| Waiting tuples | Array walk | Keyed prototype |
+|---|---|---|
+| 1 | 9.89 | 10.18 |
+| 100 | 181.4 | 10.09 |
+| 10,000 | 24,076 | 21.49 |
+
+The kind of constraint is known at build time, so the choice costs nothing per event.
+**Nuances:** the prototype's figures leave out keeping the table: an insert and a removal each time a tuple enters or leaves the step. Nobody has measured that, and it is the only thing that could make a size threshold worth having. The walk costs about 1.7 ns for each waiting tuple (from the rows for 1 and 100), so the threshold is roughly the upkeep per transition divided by 1.7, for one event per transition. If one is needed: start with the array, change to the table once, never change back, and change only between deliveries, because no adapter may move while a walk is in progress (Plan 6.1).
+**Considered and not proposed:** the linked list for one or two tuples and the array above that. It could save about 1.2 ns at most, and would add a size check to every walk and a second code path.
+**Unexpected:** none.
+**Pivots:** none
+**Open:** the experiment, after 6a.G: a keyed prototype that includes the upkeep, at 1, 10, 100 and 10,000 waiting tuples, on `stepCorrelation` and `stepTransition` as well as the micro-benchmarks. It decides whether the table is specified, and whether a threshold is needed. Whether thousands of tuples waiting in one step is a normal load decides its priority.
+**Squash group:** none
