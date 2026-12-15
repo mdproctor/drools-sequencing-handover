@@ -358,7 +358,19 @@ These are "the two setup commands". A document is read as a file of the working 
 
 **Verify:** G10: no benchmark in `baseline.txt` is worse than its baseline by the rule of G10; `ZeroAllocationTest` passes.
 
-**G10 exception, one row:** `betaFilterLinear` with 1 tuple is judged against 9.89 ± 0.10 ns/op (JDK 21.0.12, Apple M2, commit `c25d7fc4612`) in place of its baseline of 8.52 ± 0.34, by the same rule: it fails when it is worse than 9.89 by more than the two error terms added together. Reason: Plan 6.1, "The cost at one waiting tuple is accepted". It holds for this gate and every later G10, including 5.5. It covers no other row, and `baseline.txt` is not edited for it. On another machine or JDK the figure is measured again at that commit.
+**G10 exceptions, seven rows:** each row below is judged against the figure in its second column in place of its baseline, by the same rule: it fails when it is worse than that figure by more than the two error terms added together. Figures: JDK 21.0.12, Apple M2, code at `c25d7fc4612`; the first row from 6a.G, the other six from the run against the re-recorded `baseline.txt` (journal, "6a.G, second part"). They hold for this gate and every later G10, including 5.5. They cover no other row, and `baseline.txt` is not edited for them. On another machine or JDK the figures are measured again at that commit. A row that a later chunk deletes drops out.
+
+| Row (ns/op) | Judged against | Baseline |
+|---|---|---|
+| `betaFilterLinear` 1 tuple | 9.89 ± 0.10 | 8.52 ± 0.34 (first recording) |
+| `leafGates` leaf-per-pattern | 12.395 ± 0.063 | 11.862 ± 0.052 |
+| `gatePredicate` real-1type | 2.806 ± 0.009 | 2.694 ± 0.017 |
+| `gatePredicate` real-2types | 2.721 ± 0.008 | 2.640 ± 0.008 |
+| `outputDispatch` pr-single | 9.620 ± 0.114 | 9.357 ± 0.139 |
+| `outputDispatch` fastpath | 9.892 ± 0.034 | 9.662 ± 0.164 |
+| `betaFilterIndexed` 100 | 9.895 ± 0.030 | 9.826 ± 0.037 |
+
+Reasons. The first row: Plan 6.1, "The cost at one waiting tuple is accepted". The `gatePredicate` rows and most of the other loss: the switch of 6.20 costs about 0.11 ns before each call to a predicate (`CUSTOM`) gate, and the DSL builds only op gates, which do not make that call. About half the loss of leaf-per-pattern and pr-single is not explained. `betaFilterIndexed` 100 is over by 0.002 ns. Every end-to-end row passes. The project lead accepted these rows on 2026-12-15 and deferred the causes: `SEQUENCING-RETURN-TO.md`, items 2 to 4. **With these, Phase 6a passes G10.**
 
 ---
 

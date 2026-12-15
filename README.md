@@ -124,6 +124,7 @@ design decisions.
 | `SEQUENCING-JOURNAL.md` | One entry per chunk. The assistant reads and appends; you review and correct |
 | `SEQUENCING-LEARNED.md` | What earlier chunks taught. The assistant revises; you steer |
 | `chunk` | The script that guides each step — status, brief, prompt, review checklist, commit commands |
+| `SEQUENCING-RETURN-TO.md` | Improvements deferred until everything is done. The project lead adds to it |
 | `chunk-purposes.txt` | One-line summary of each chunk, shown in the status output |
 
 ### Infrastructure

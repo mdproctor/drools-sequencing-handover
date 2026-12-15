@@ -123,6 +123,7 @@ git ignores.
 | `SEQUENCING-HANDOVER.md` | The procedure for the person running the work | Not for you to act on |
 | `SEQUENCING-JOURNAL.md` | One entry per chunk: what was built, what differed, what was surprising | Read in full at the start; append one entry at the end; never edit an earlier entry |
 | `SEQUENCING-LEARNED.md` | The distilled lessons of the journal, imported below | Follow it; revise it at the end of the chunk |
+| `SEQUENCING-RETURN-TO.md` | Improvements deferred until the restoration is done | Not for you to act on. Read it only to avoid re-investigating an item |
 | `chunk` | For the person: where they are, a brief of each chunk, its prompt, its review checklist and its commit commands | The person runs it |
 
 Where a document gives `git show 5fd8820e67c:<path>` for the original, you may read
