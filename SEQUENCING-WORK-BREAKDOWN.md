@@ -392,7 +392,7 @@ Reasons. The first row: Plan 6.1, "The cost at one waiting tuple is accepted". T
 
 **Verify:**
 - `bash sequencing-review-bench/run.sh gatePredicate -f 1 -wi 1 -i 1` prints a result table (the benchmark sources still compile).
-- New tests, in `PhreakSequencerMatchedMaskTest`: `and(oneOf(A, B), C)` with A, B, C restarts and does not advance (the mask is not cleared by `resetPrior`); a circuit of 65 gates is rejected by the `LogicCircuit` constructor; a sequence with 100 gates over many steps runs (the bound is per step); a gate matched in step 0 is not reported matched after the step advances (the mask is zeroed on a step change).
+- New tests, in `PhreakSequencerMatchedMaskTest`: `and(oneOf(A, B), C)` with A, B, C restarts and does not advance (the mask is not cleared by `resetPrior`); a circuit of 65 gates is rejected by the `LogicCircuit` constructor; a sequence with 100 gates over many steps runs (the bound is per step); a gate matched in step 0 is not reported matched after the step advances; and, on a `SequenceMemory` directly, `setStep` and `incrementStep` zero both masks. A session test alone cannot show the zeroing, because `LogicGate.deactivate` clears each gate bit before the step changes.
 - Search: no `boolean[]` in `SequenceMemory`; `matchedMask = 0` appears in `setStep` and `incrementStep` only.
 - G3 expected count: unchanged in `LogicGate.consume`; each index-taking accessor call becomes one gate-taking call.
 - G7: `VetoSignalProcessorTest`, `PatternDSLSequenceOneOfStepTest`, `PatternDSLSequenceNoneOrAllStepTest` pass.
