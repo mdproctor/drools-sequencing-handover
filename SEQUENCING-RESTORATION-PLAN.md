@@ -452,7 +452,6 @@ public class ConditionalSignalCounter extends SignalProcessor {
 
     public ConditionalSignalCounter(int counterIndex, long matchedBit, LongPredicate constraint)
 
-    public static final LongPredicate ONE = c -> c == 1;
     public static final LongPredicate ANY = c -> true;
     public static LongPredicate atLeast(long n)   // c -> c >= n
     public static LongPredicate exactly(long n)   // c -> c == n
@@ -493,7 +492,7 @@ The parameter is `long signalBitMask` because 6.5 is scheduled before Phase 2 (I
 - No `SignalStatus` parameter — a matched bit per counter (2.3)
 - Counter memory remains `long[]` register-indexed (preserved)
 - `LongPredicate constraint` set once at construction (preserved)
-- Static predicates `ONE` and `ANY` made `static final` (original had them as instance fields). `NONE` (`count == 0`) is not restored: a counter evaluates only after an increment, so it could never match, in the original either. Absence is expressed with an absence guard. What `NONE` appears to have been for is "no occurrence", for example within a window set by a timer; it cannot work as a counter predicate because a counter is evaluated only after an increment, when the count is already at least 1. Absence guards, and NOR with `DelayFromActivatedTimer` (2.2), express it today. Open possibility, not built: a zero-count check evaluated when a delay timer expires
+- Static predicate `ANY` made `static final` (the original had it as an instance field). The original's `ONE` is not restored: it duplicated `exactly(1)` and nothing used it. `NONE` (`count == 0`) is not restored: a counter evaluates only after an increment, so it could never match, in the original either. Absence is expressed with an absence guard. What `NONE` appears to have been for is "no occurrence", for example within a window set by a timer; it cannot work as a counter predicate because a counter is evaluated only after an increment, when the count is already at least 1. Absence guards, and NOR with `DelayFromActivatedTimer` (2.2), express it today. Open possibility, not built: a zero-count check evaluated when a delay timer expires
 - The `counterMemories` parameter of the `SequenceMemory` constructor, used today only for its length, becomes the real counter array
 - A counter that stops matching fails the sequence through `Sequence.fail()`. In the original the same site called `Sequencer.fail`, which was empty
 
@@ -533,7 +532,7 @@ The original reset input counters when the gate propagated. Resetting on deactiv
 **Tests:** Port the original's `PhreakSequencerSignalProcessorCounterTest`, all five tests including `testSingleOutputCounter` and `testCompositeInputAndOutputCounters`. New tests, one per invariant: a gate with a counter on one of two inputs; a restart in the middle of a count; `exactly(2)` failing the sequence on its third event; a beta-constrained input with a counter; a circuit with 65 counters. Extend the zero-allocation test (0.2) with an input counter.
 
 **Performance vs original:** Better — same counter logic, zero per-event lambda allocation.
-**Performance vs PR (no counters):** Identical hot path when counters are not configured — the counter is simply not in the signal chain, and the `inputCounters` loops run on step transitions only.
+**Performance vs PR (no counters):** Identical hot path when counters are not configured — the counter is simply not in the signal chain, `deactivate`'s `inputCounters` loop runs on step transitions; `resetPrior`'s runs on every propagation of the gate, which for a gate without counters is a field load and a length check.
 
 ### 2.2 Restore delay timer strategies
 
@@ -709,7 +708,7 @@ Two things make the placements other than the step's root correct, where the mat
 
 **The bound is per step (decided).** `gateIndex` counts gates across the whole sequence — one per pattern plus one per composite and per absence guard — and a sequence of 33 `or(a, b)` steps already has 99 gates. The `LogicGate` constructor's existing check limits the *inputs of one gate*, not the number of gates, so it does not bound the mask (DES-8). Only one step's gates are live at a time, so the mask is indexed by the gate's position in its step:
 
-- `LogicGate` gets `private long matchedBit`, `public long getMatchedBit()` and a package-private `void assignMatchedBit(long)`. The `LogicGate` constructors do not change: a gate does not know its position until its circuit is built, and 41 existing constructions (38 of them in hand-wired tests) would otherwise each have to compute it.
+- `LogicGate` gets `private long matchedBit`, `public final long getMatchedBit()` (final: G3) and a package-private `void assignMatchedBit(long)`. The `LogicGate` constructors do not change: a gate does not know its position until its circuit is built, and 41 existing constructions (38 of them in hand-wired tests) would otherwise each have to compute it.
 - `LogicCircuit`'s constructor is where the position is known. It throws `IllegalArgumentException("LogicCircuit supports at most 64 gates; got " + gates.length)` when `gates.length > Long.SIZE`, and otherwise calls `gates[i].assignMatchedBit(1L << i)`. The message cannot name the step: a circuit does not know which step it will belong to. The field is assigned once and is not final (6.11).
 - A gate belongs to one circuit, and every gate of a step is in its circuit's array, input gates included. A gate left out would keep bit 0 and never be seen as matched. `KiePackagesBuilder` and the hand-wired tests already build circuits that way.
 - `gateMemory` stays indexed by `gateIndex` and is unbounded, as today.
@@ -1946,7 +1945,7 @@ These are improvements over BOTH implementations. New optimisations that push th
 
 **Current (both implementations):** DynamicFilter iterates active SignalAdapters via a linked list (`AbstractLinkedListNode<SignalAdapter>`). Each `getNext()` chases a pointer to a potentially distant memory location.
 
-**What a filter's adapters are.** A `DynamicFilter` belongs to the node memory and is shared by every left tuple. Each left tuple that is waiting in a step registers its own adapter on the step's filters. The number of adapters on a filter is therefore the number of left tuples currently in that step, which has no bound. A `long` bitmask of adapters cannot represent that (DES-12), so the design is a dense array, not a mask.
+**What a filter's adapters are.** A `DynamicFilter` belongs to the node memory, so each session has its own, and it is shared by every left tuple of that node in the session (`SequenceNodeMemory.getActiveDynamicFilter`; `reset()` drops it). Each left tuple that is waiting in a step registers its own adapter on the step's filters. The number of adapters on a filter is therefore the number of left tuples currently in that step, which has no bound. A `long` bitmask of adapters cannot represent that (DES-12), so the design is a dense array, not a mask.
 
 **Proposed: dense array; positions are fixed while a delivery is in progress, and swap-remove otherwise.**
 ```java
@@ -2853,7 +2852,7 @@ No deep-copy of object graphs needed. The register model makes cloning O(array-s
 ```java
 public static final int AND = 0, OR = 1, XOR = 2, XNOR = 3, NOR = 4, NAND = 5, CUSTOM = 6;
 
-public boolean matches(long current) {      // public: GatesTest is in another package
+public final boolean matches(long current) {      // public: GatesTest is in another package; final: G3, Plan 5.2
     switch (op) {
         case AND:  return current == allMatched;
         case OR:   return current != 0L;
@@ -2878,7 +2877,7 @@ public boolean matches(long current) {      // public: GatesTest is in another p
 **Comparison:** New improvement
 **Instructions:** P2, P3, P6, P15
 
-**Files:** `drools-base/.../SignalAdapter.java`, `drools-base/.../sequencing/Sequence.java` (`SequenceMemory`), `drools-base/.../DynamicFilter.java`, `drools-base/.../sequencing/SequencerMemory.java`, `drools-core/.../SequenceNode.java` (`SequenceNodeMemory`), `drools-core/.../sequencing/SequencerMemoryImpl.java`; the tests that read `getActiveSignalAdapters()`; the benchmark sources
+**Files:** `drools-base/.../SignalAdapter.java`, `drools-base/.../sequencing/Sequence.java` (`SequenceMemory`), `drools-base/.../DynamicFilter.java`, `drools-base/.../sequencing/SequencerMemory.java`, `drools-core/.../SequenceNode.java` (`SequenceNodeMemory`), `drools-core/.../sequencing/SequencerMemoryImpl.java`; `drools-base/.../signalprocessors/LogicGate.java` (`deactivate` loses the `filterIndex` argument it passed); the tests that read `getActiveSignalAdapters()`; the benchmark sources
 
 **Current:** `SequenceMemory.activateSignalAdapter` and `deactivateSignalAdapter` each call `sequencerMemory.getActiveDynamicFilter(filterIndex)` — an interface call that forwards to the node memory — for every adapter on every step transition. A second array, `activeSignalAdapters`, duplicates `signalAdapters` to record one bit of state per adapter. `SequenceMemory` is thereby both the register file and 35 lines of adapter wiring that reach through `SequencerMemory` into `SequenceNodeMemory`.
 
@@ -2912,6 +2911,8 @@ if (registered == 0) activeMask[adapterIndex] &= ~activeBit;
 ## Phase 7: API, UX, and Design Improvements
 
 Performance-neutral improvements to readability, maintainability, and the developer experience of configuring and using the sequencing engine.
+
+**Dead code removed with this section** (at the project lead's decision; code that only tests use is kept): the `filterIndex` parameter of `SequenceMemory.deactivateSignalAdapter`; `DynamicFilter.getAdapterIndex()`; `SignalAdapter.signalBitIndex` as a field (the constructor parameter stays: it computes the mask); the return value of `activateSignalAdapter`, now `void`; `SequenceNodeMemory.setFilters(DynamicFilter[])`; the benchmark's `@Param variant` of `StepTransition` and its field `sequencerMemory`.
 
 ### 7.1 LogicGate builder — replace error-prone constructor
 
