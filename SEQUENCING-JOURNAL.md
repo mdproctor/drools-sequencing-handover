@@ -344,3 +344,91 @@ Not a chunk: added by the documentation maintainer for the project lead's decisi
 **Pivots:** none
 **Open:** the items of `SEQUENCING-RETURN-TO.md`, after 5.5.
 **Squash group:** none
+
+### 2.G — Phase 2 gate
+**Carried forward:** Branch `feature/sequence-within-completewithin-timeouts` in `drools/` is at `b08b243ad80`, the empty 2.G gate commit (its message records G10 as failed, judged before the exceptions below were known), on `1b57e5aefe2`, a non-chunk commit by the person on top of `863acd71fea` (chunk 2.4): "2.1b correction, resetPrior skips the counter loop for a gate with no counters (proposed)". **Phase 2 gate: G8, G9, G11 pass; G10 fails** (table 1), every end-to-end row of the PR base passes, `ZeroAllocationTest` passes. Phase 6a is closed with seven G10 exceptions (the Decision entry above; Breakdown 6a.G), which arrived after this gate was run: judged with them, five rows fail with the guard (`gatePredicate` real-1type, real-2types and real-4types, `betaFilterIndexed` 100, `counterOverhead` any), and leaf-per-pattern and pr-single pass (the note under table 1). **The person's decision, 2026-12-16: report and move on. The failing rows do not block later chunks; they and the V5 proposal go to the document review, and fixes come with corrected documents.** A later chunk does not fix these rows on its own and reports a row as new only if it is worse than the "with guard" column of table 1. Phase 2 commits: 2.3 `7a7fb185b33`, 2.1a `6bca45b2b5d`, 2.1b `61c19bf0c5a`, 2.2a `ae74d574081`, 2.2b `90b0781f5eb`, 2.4 `863acd71fea`, then `1b57e5aefe2`; the commit before the phase is `6b5fdadb0fd`. G1 is 431 tests, 1 skipped (`drools-model-compiler` 225; `test-compiler-integration` 206, 1 skipped, `bug7_selfTriggeringStepIsRejectedBeforeItStarts`, enabled by 7.10). As built: see the 2.3 to 2.4 entries, plus `LogicGate.resetPrior` calls private `resetInputCounters(SequenceMemory)` behind `if (inputCounters != EMPTY_INPUT_COUNTERS)`. Hot sizes: `DynamicFilter.assertObject` 169, `AlphaAdapter.assertObject` 168, `LogicGate.consume(long,…)` 127 (+ `onMatched` 62), `matches` 156, `clearInputBit` 107, `resetPrior` 66, `LogicGateOutputSignalProcessor.consume` 137, `DefaultController.next` 68, `ConditionalSignalCounter.consume` 48 / 42 (`count` 61), `SignalAdapter.receive` 29, `Sequence.next` 12, `TerminatingSignalProcessor.consume` 10. The report for the document maintainer is `REPORT-2.G-phase-2-gate.md` in the working folder.
+**What changed:** by the gate, nothing. Afterwards, at the person's request, `LogicGate.java` (11 lines added, 4 removed), committed by the person as `1b57e5aefe2`: the `inputCounters` loop of `resetPrior` moved unchanged into `private void resetInputCounters(SequenceMemory memory)`, called behind `if (inputCounters != EMPTY_INPUT_COUNTERS)`, with one comment. Gates run on `863acd71fea`: G8 (G1 suite; counters → `PhreakSequencerSignalProcessorCounterTest.exactlyTwoOnAnInputHandsTheGateItsBitOnTheSecondEventAndFailsTheSequenceOnTheThird`; delay timers → `PhreakSequencerSignalProcessorTimerTest.delayFromActivatedTimerHoldsAMatchUntilTheDelayElapsesAndThenAdvancesTheStep` and `delayFromMatchTimerSchedulesNothingAtActivationAndAdvancesTheStepOneDelayAfterTheMatch`; all through `session.insert`), G9, G10 (full `run.sh` on 2026-12-15 and again on 12-16), G11 steps 1 and 3 (step 2 waits for 6.11).
+**Differed from Plan:** `1b57e5aefe2` is in no document: Plan 2.1 and Breakdown 2.1b have the loop inline in `resetPrior`. It breaks none of their statements (Breakdown 2.1b step 4 holds through `resetInputCounters`; step 1's shared empty array is kept) and makes Plan 2.1's "identical hot path when counters are not configured" closer to true. G10 is not passed. The gate commit `b08b243ad80` was made by the person with the failure in its message.
+**Nuances:** `LogicGate.resetPrior` — the guard compares with the shared empty array, not with null; a gate given a zero-length array by `setInputCounters` takes the call and loops zero times. The guard is covered: with `==` in place of `!=`, `inputCounterOfALeafGateCountsFromZeroAgainAfterTheLeafPropagatesToItsParent` fails. G11 step 1: every one-call method in the phase diff changes its arguments and implements an interface or abstract method; none forwards. `baseline.txt` has `stepTransitionPr` under two labels; the single row passes against both (11.7 to 11.9 against 15.8).
+**Unexpected:**
+*Table 1, G10 against `baseline.txt` (ns/op unless marked; a row fails when it is worse by more than the two errors added).* HEAD is `863acd71fea`, full `run.sh` of 2026-12-15 (load 3.7 to 4.0) and of 12-16 (load 2.9 to 2.1; the baseline is of 12-15, so the second is not a same-day comparison). "With guard" is `1b57e5aefe2`'s code, full `run.sh` of 12-16.
+
+| Row | Baseline | HEAD 12-15 | HEAD 12-16 | G10 at HEAD | With guard | G10 with guard |
+|---|---|---|---|---|---|---|
+| `gatePredicate` real-1type | 2.694 ± 0.017 | 3.520 ± 0.044 | 3.529 ± 0.081 | FAIL +31% | 3.427 ± 0.041 | FAIL +27% |
+| `gatePredicate` real-2types | 2.640 ± 0.008 | 3.534 ± 0.042 | 3.529 ± 0.035 | FAIL +34% | 3.183 ± 0.020 | FAIL +21% |
+| `gatePredicate` real-4types | 6.505 ± 0.105 | 6.767 ± 0.088 | 6.756 ± 0.092 | FAIL +4% | 6.734 ± 0.061 | FAIL +3.5% |
+| `leafGates` leaf-per-pattern | 11.862 ± 0.052 | 12.676 ± 0.146 | 12.630 ± 0.137 | FAIL +7% | 12.318 ± 0.083 | FAIL +3.8% |
+| `leafGates` direct-inputs | 4.336 ± 0.063 | 4.468 ± 0.018 | 4.505 ± 0.075 | FAIL +3% | 4.430 ± 0.060 | pass |
+| `outputDispatch` pr-single | 9.357 ± 0.139 | 10.317 ± 0.178 | 10.311 ± 0.233 | FAIL +10% | 9.668 ± 0.163 | FAIL by 0.009 |
+| `outputDispatch` plan-switch | 9.334 ± 0.315 | 10.208 ± 0.266 | 10.290 ± 0.161 | FAIL +10% | 9.763 ± 0.141 | pass |
+| `outputDispatch` fastpath | 9.662 ± 0.164 | 9.792 ± 0.046 | 10.007 ± 0.162 | pass, then FAIL by 0.019 | 9.657 ± 0.168 | pass |
+| `betaFilterIndexed` 100 | 9.826 ± 0.037 | 10.624 ± 0.378 | 10.557 ± 0.205 | FAIL +8% | 10.106 ± 0.152 | FAIL +2.8% |
+| `counterOverhead` any (ops/s) | 989,875 ± 14,677 | 875,626 ± 173,939 | 946,232 ± 78,155 | passes on its error | 933,837 ± 16,828 | FAIL -5.7% |
+| `gatePredicate` real-4ops | no row | 3.320 ± 0.133 | 3.277 ± 0.056 | not judged | 3.256 ± 0.009 | not judged |
+
+`counterOverhead` any was below its baseline in every run (also 926,531 ± 37,966 at HEAD and 925,057 ± 48,008 with the guard); it fails once its error is tight (the figure in the table is a rerun with `signalThroughput` as control at 703,907 ± 2,018), so the loss is not the guard's: sequences with counters lost about 5% between 2.1b and HEAD, not attributed. `none` passes (971,132 ± 110,139 against 977,093). Passing throughout: `signalThroughput` +3.5 to +4.4%, `stepCorrelation` 1 / 100 / 10,000 about +2% / ±1% / +5 to +7.5%, `stepTransition` +13 to +16%, `betaFilterLinear` 1 under its exception (9.74 to 9.95 against 9.89 ± 0.10), 100 -19 to -23%, 10,000 -54%, `stepTransitionPr` -25%, `betaFilterIndexed` 1 and 10,000.
+
+*Table 1 judged again with the exceptions of Breakdown 6a.G* (pulled on 2026-12-16 after the runs; no new run, the same figures against the limit `judged-against + its error + the run's error`). With the guard: real-1type 3.427 against 2.806 ± 0.009, FAIL; real-2types 3.183 against 2.721 ± 0.008, FAIL; real-4types has no exception, FAIL as in the table; leaf-per-pattern 12.318 against 12.395 ± 0.063, pass; pr-single 9.668 against 9.620 ± 0.114, pass; fastpath 9.657 against 9.892 ± 0.034, pass; `betaFilterIndexed` 100 10.106 against 9.895 ± 0.030, FAIL by 0.029; `counterOverhead` any has no exception, FAIL. At `863acd71fea` without the guard (12-16) leaf-per-pattern (12.630) and pr-single (10.311) fail too, and plan-switch and direct-inputs fail on their baselines: the guard is what brings four rows inside their limits. The loss the exceptions accept is 6.20's 0.11 ns per predicate gate; the 0.4 to 0.6 ns of 2.3 on the `gatePredicate` rows is on top of it and is not covered.
+
+*Table 2, where the loss came from.* One session on 12-16: each commit's version of the phase's main and bench files written over the tree with `git show <commit>:<path>`, built, run, HEAD first and last (ns/op).
+
+| Row | `6b5fdadb0fd` | 2.3 | 2.1a | 2.1b | 2.2a | 2.2b | HEAD (twice) |
+|---|---|---|---|---|---|---|---|
+| `gatePredicate` real-1type | 2.802 | 3.426 | 3.405 | 3.525 | 3.524 | 3.499 | 3.515 / 3.516 |
+| `gatePredicate` real-2types | 2.719 | 3.375 | 3.348 | 3.534 | 3.577 | 3.501 | 3.499 / 3.514 |
+| `gatePredicate` real-4ops | 2.656 | 3.087 | 3.072 | 3.292 | 3.348 | 3.343 | 3.252 / 3.331 |
+| `outputDispatch` pr-single | 9.508 | 9.271 | 9.393 | 10.270 | 10.164 | 10.273 | 10.295 / 10.187 |
+| `leafGates` leaf-per-pattern | 12.425 | 12.218 | 12.331 | 12.709 | 12.734 | 12.634 | 12.724 / 12.762 |
+
+So: **2.3** (the shared `matchedMask`) costs `gatePredicate` 0.4 to 0.6 ns per gate and nothing elsewhere; **2.1b** (the `inputCounters` loop in `resetPrior`, run on every propagation of every gate; three times per `outputDispatch` operation) costs `outputDispatch` 0.9, `leafGates` 0.4 and `gatePredicate` 0.1 to 0.2; 2.1a, 2.2a, 2.2b and 2.4 cost nothing. The phase start was already above the baseline (6.20's 0.11 ns on the predicate gates; 0.56 on leaf-per-pattern, not explained). `-XX:CompileCommand=PrintInlining` on `LogicGate::consume` at HEAD shows the whole path inlined: no inline was lost. 2.3's own report had a one-iteration figure (2.777) that did not show its loss.
+
+*Table 3, variants at HEAD* (12-16, single-file copies written over the sources and restored; HEAD measured three times in the same sessions).
+
+| Row | HEAD | V1 guard | V2 | V5 |
+|---|---|---|---|---|
+| `gatePredicate` real-1type | 3.51 to 3.53 | 3.427 | 3.370 | **3.024** |
+| `gatePredicate` real-4ops | 3.30 to 3.37 | 3.254 | 2.987 | **2.570** |
+| `outputDispatch` pr-single | 10.11 to 10.32 | 9.687 | 10.033 | **8.649** |
+| `leafGates` leaf-per-pattern | 12.67 to 12.84 | 12.428 | 12.678 | **11.878** |
+| `leafGates` direct-inputs | 4.51 to 4.55 | 4.449 | 4.401 | **4.308** |
+| `betaFilterIndexed` 100 | 10.54 to 10.56 | 10.065 | 10.295 | **9.792** |
+
+V1 is what `1b57e5aefe2` commits. V2: `onMatched` does not set the bit of a gate with no timer and no `statusCanRevert`, and `SequenceMemory.resetLogicGateMemory` stores the mask only when the bit is set. V5 = V1 + V2's conditional set + such a gate does not read the mask in `consume`, and `resetPrior` zeroes only its register. G1 on V5: 431, 0 failures, 1 skipped; sizes `consume` 146, `onMatched` 75, `resetPrior` 86. Against `baseline.txt` V5 passes leaf-per-pattern, direct-inputs, pr-single and `betaFilterIndexed` 100; real-1type is still 0.33 over (0.11 is 6.20's; 0.22 over the phase start is not explained; it is a `CUSTOM` gate, which the DSL never builds). Not measured on V5: real-2types, real-4types, plan-switch, fastpath, the end-to-end rows. Not isolated: why an empty-array loop costs 0.15 to 0.3 ns per `resetPrior`, and why the mask reads cost what V5 over V2 shows.
+
+*V5 as code: a proposal, in no commit.* It was in the working tree for the person's review and was taken out before `1b57e5aefe2`. Against `863acd71fea`, `LogicGate.java` only:
+```java
+// consume(long, …): replaces `if (matched && !memory.isLogicGateMatched(this)) { onMatched(…); } else if (!matched && statusCanRevert) {`
+if (matched) {
+    // No timer and no reversion: the matched bit would be set and cleared before anything could read it, so it is never set.
+    if (propagationTimer == null && !statusCanRevert) {
+        propagate(memory, valueResolver);
+    } else if (!memory.isLogicGateMatched(this)) {
+        onMatched(memory, valueResolver);
+    }
+} else if (statusCanRevert) {          // body unchanged
+
+// onMatched: the unconditional first line `memory.setLogicGateMatched(this, true);` becomes
+if (propagationTimer == null) {
+    if (statusCanRevert) {
+        memory.setLogicGateMatched(this, true);
+    }
+    propagate(memory, valueResolver);
+    return;
+}
+memory.setLogicGateMatched(this, true);   // then matched(...), holdsMatch()/hasJobHandle, propagate: unchanged
+
+// resetPrior: after the guard of 1b57e5aefe2, in place of `if (!statusCanRevert) memory.resetLogicGateMemory(this);`
+if (!statusCanRevert) {
+    if (propagationTimer == null) {
+        memory.getLogicGateMemory()[gateIndex] = 0;
+    } else {
+        memory.resetLogicGateMemory(this);
+    }
+}
+```
+Why it preserves behaviour: every reader of a gate's matched bit is the gate itself (`consume`, `clearInputBit`, `activate`, `LogicGateTimerAction.execute`), and for a gate with no timer that cannot revert the bit is set in `onMatched` and cleared in `resetPrior` before `output.consume` runs. `clearInputBit`, `activate`, `deactivate` and the timer action are unchanged.
+*V5 against the documents.* Against the letter: Plan 2.2's `onMatched` sketch and Breakdown 2.2a step 4 (the flag is set first, unconditionally); Breakdown 2.2a Verify, "`setLogicGateMatched(` with `true` appears once in `LogicGate`" (twice, both in `onMatched`; Plan 2.2 invariant 1 holds as a method); Breakdown 2.2a step 4, `consume` calls `onMatched` (V5's `consume` tests the timer and calls `propagate`); Breakdown 2.3 step 3 (`resetPrior` bypasses `resetLogicGateMemory` and gains a `getLogicGateMemory` site). Conflict with a later chunk: 6.8 ("`consume` contains no other statement: no timer test, no `propagate` call"; Plan 6.8 invariant 2; DES-13). The substance of 6.8's invariants holds, but 6.8 cannot be built as written on V5: its text changes, or the shortcut moves into `onMatched`. V2 alone leaves `consume` as 6.8 wants it and recovers about half. Before V5 could be a chunk: those corrections; a test that an ordinary gate's bit is never set; the choice between `!= EMPTY_INPUT_COUNTERS` and a null field (P5; null touches `activate`, `deactivate`, `LogicCircuit`, `SequencerMemoryImpl`); a full `run.sh`; G3 counts.
+**Pivots:** the gate turned into an attribution and a proposal at the person's request; one part of the proposal, the guard, was committed outside a chunk.
+**Open:** for the document review (the work goes on meanwhile): (1) the failing rows of table 1; (2) the guard of `1b57e5aefe2` in Plan 2.1 and Breakdown 2.1b; (3) V5, with the corrections it needs to Plan 2.2, 2.3 and chunk 6.8, or acceptance of 2.3's cost; (4) not attributed: 5% of `counterOverhead` any since 2.1b, 0.2 ns of real-1type, the pre-phase 0.56 ns of leaf-per-pattern; (5) the 2.G gate commit `b08b243ad80` lists six failing rows, judged without the seven exceptions: with them it is five; (6) `gatePredicate real-4ops` still has no baseline row, and it is the production-shaped gate row. Document faults seen: Plan 2.1, corrected in `72f60b5`, now says `resetPrior`'s loop "for a gate without counters is a field load and a length check": it measured 0.9 ns per `outputDispatch` operation (three `resetPrior` calls) before `1b57e5aefe2`, and since that commit it is a field compare; Breakdown 2.1b step 1 prescribes a shared empty array where P5 says a null check is cheaper than empty-array iteration. Still open from before: the "per-step timeout" Javadocs. Deferred by the project lead since this gate was run (`SEQUENCING-RETURN-TO.md`): the megamorphic `PropagationTimer` sites (item 7), an end-to-end row for 2.4's gain (item 6), and the pre-phase loss of leaf-per-pattern (item 3).
+**Squash group:** `1b57e5aefe2` with signal-state: 2.3 + 2.1a + 2.1b
