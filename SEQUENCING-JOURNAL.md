@@ -552,3 +552,14 @@ Not a chunk: Breakdown 3.2 step 6 redone for the translation table corrected in 
 **Pivots:** none.
 **Open:** nothing new.
 **Squash group:** sub-sequences: 4.5 + 3.2
+
+### 3.2 correction 2 — the Sequencer checks its sequences; left-tuple update with a child active
+Not a chunk: items 2 and 3 of the review of 3.2 (issue #3 of the handover repository), at the person's request. Item 1 was the first correction.
+**Carried forward:** As the 3.2 correction entry, with these changes. The `Sequencer` constructor checks, after `populateSequences`, exactly Plan 4.4's new paragraph: no `Sequence` object twice in the tree, indexes `0..n-1` each once, root at 0; each failure is an `IllegalArgumentException` at build time (`new Sequencer`, so at `kbase.addPackage` in a session test). The 3.2 Open item on distinct `sequenceIndex` is answered. G1 is now 493 tests, 1 skipped: `drools-model-compiler` 225; `test-compiler-integration` 268 with 1 skipped, of which `PhreakSequencerSubsequenceTest` 20.
+**What changed:** `Sequencer` constructor (19 lines, the Plan's loops inline). `PhreakSequencerSubsequenceTest`: `updatingTheDrivingFactWhileTheInnermostChildWaitsRestartsTheRootAndReusesTheChildMemories` (levels 1 and 2, a deadline on every level) and four `sequencerRejects…` tests, one per case the Plan lists, each pinning its message.
+**Differed from Plan:** nothing. The root check's message is not in the Plan's sketch and was written here.
+**Nuances:** `Sequencer` constructor — the root check is reached only when the loops pass (root 1, child 0), and the identity loop runs first, so a child at two steps reports the identity message, not the duplicate index it also has; the tests pin each message so that each check has its own test. On update, `SequenceNode.doLeftUpdates` calls `stop` then `start` on the same `SequencerMemoryImpl`: the root memory is the same object, restarted at step 0, and its `ownedSlots` clear the children's slots (4.5, 3.2). The test flushes with `fireAllRules()` before asserting. Mutants, each killed: identity loop off (the two-steps test), bound off (the index-of-n test, an `ArrayIndexOutOfBounds` would otherwise escape), `seen` off (the one-index test), root check off (the root test), `stop` removed from `doLeftUpdates` (both update runs: `start` overflows the stack), the child's slots left out of the parent's (both update runs, and the 3.2 restart test, which had been its only killer). Restored, `cmp`'d and checked against the saved patch; G1 run again after.
+**Unexpected:** none.
+**Pivots:** none.
+**Open:** reported: Breakdown 3.2 does not name the check (step 3 states the rule only) nor the update test (its Verify lists delete only); Plan 4.4 and 3.2 invariant 2 do. Plan 4.4 names `Sequence.builder(int)`, which 7.3 adds. Issue #3 item 1's reminder stands for 3.9: the port of `PhreakSequencerSubsequenceTimerTest` uses the corrected table.
+**Squash group:** sub-sequences: 4.5 + 3.2
