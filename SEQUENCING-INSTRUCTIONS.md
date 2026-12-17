@@ -186,7 +186,7 @@ List the commit of every chunk in the phase. For each row of the Comparison trac
 
 ### G10 — Performance verification
 
-Run the benchmarks of Breakdown chunk 0.1 and the zero-allocation test of chunk 0.2. Report each number against the baseline recorded by chunk 0.1. A benchmark fails when it is worse than its baseline by more than the two error terms added together: higher for a time per operation (ns/op, the review micro-benchmarks), lower for a throughput (ops/s, the end-to-end benchmarks). Any failing benchmark, or any allocated byte in the zero-allocation case, fails the phase. The recorded exceptions, each a row with its own limit, are in Breakdown 6a.G; a further one is the project lead's decision, never the implementer's. A benchmark or variant that a chunk deleted is not run and not reported.
+Run the benchmarks of Breakdown chunk 0.1 and the zero-allocation test of chunk 0.2. Report each number against the baseline recorded by chunk 0.1. A benchmark fails when it is worse than its baseline by more than the two error terms added together: higher for a time per operation (ns/op, the review micro-benchmarks), lower for a throughput (ops/s, the end-to-end benchmarks). Any failing benchmark, or any allocated byte in the zero-allocation case, fails the phase. The recorded exceptions, each a row with its own limit, are in Breakdown 6a.G, and the reference figure of a row with no baseline in Breakdown 2.G; a further one is the project lead's decision, never the implementer's. A benchmark or variant that a chunk deleted is not run and not reported.
 
 ### G11 — Second-pass design review
 

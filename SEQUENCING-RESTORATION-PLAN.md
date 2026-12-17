@@ -532,7 +532,7 @@ The original reset input counters when the gate propagated. Resetting on deactiv
 **Tests:** Port the original's `PhreakSequencerSignalProcessorCounterTest`, all five tests including `testSingleOutputCounter` and `testCompositeInputAndOutputCounters`. New tests, one per invariant: a gate with a counter on one of two inputs; a restart in the middle of a count; `exactly(2)` failing the sequence on its third event; a beta-constrained input with a counter; a circuit with 65 counters. Extend the zero-allocation test (0.2) with an input counter.
 
 **Performance vs original:** Better — same counter logic, zero per-event lambda allocation.
-**Performance vs PR (no counters):** Identical hot path when counters are not configured — the counter is simply not in the signal chain, `deactivate`'s `inputCounters` loop runs on step transitions; `resetPrior`'s runs on every propagation of the gate, which for a gate without counters is a field load and a length check.
+**Performance vs PR (no counters):** Identical hot path when counters are not configured — the counter is simply not in the signal chain, `deactivate`'s `inputCounters` loop runs on step transitions; `resetPrior`'s runs on every propagation of the gate, behind `if (inputCounters != EMPTY_INPUT_COUNTERS)` in a private `resetInputCounters(SequenceMemory)` (added after 2.1b, `1b57e5aefe2`), so a gate without counters pays one reference compare. The guard stays whatever is found next: a gate with no counters has no reason to enter the loop. Without it the empty loop measured about 0.3 ns per call (0.9 ns per `outputDispatch` operation, journal 2.G), far more than an empty loop should cost; 6.8 finds out why.
 
 ### 2.2 Restore delay timer strategies
 
@@ -2249,8 +2249,7 @@ public void consume(long signalBitMask, SequenceMemory memory, ValueResolver vr)
         if (statusCanRevert) revert(memory, vr);      // cold, separate method
         return;
     }
-    if (memory.isLogicGateMatched(this)) return;
-    onMatched(memory, vr);                            // 2.2: sets the flag, then timer or propagate
+    onMatched(memory, vr);                            // 2.2 as changed below: returns when already matched, sets the flag only where it is read
 }
 
 private void revert(SequenceMemory memory, ValueResolver vr) {
@@ -2261,14 +2260,35 @@ private void revert(SequenceMemory memory, ValueResolver vr) {
 }
 ```
 
-**Order of operations in `consume`,** which the restructuring must keep: (1) read the gate memory array once (6.6); (2) OR the signal bit into the gate's word and store it; (3) evaluate the gate function on the new word (6.20); (4) when it is false: for a revertable gate call `revert`, then return; (5) when it is true and the gate is already matched: return; (6) otherwise call `onMatched` (2.2). `consume` contains no other statement: no timer test, no `propagate` call, no `resetPrior` call, no `reversionOutput` or `clearParentBit` call.
+**Order of operations in `consume`,** which the restructuring must keep: (1) read the gate memory array once (6.6); (2) OR the signal bit into the gate's word and store it; (3) evaluate the gate function on the new word (6.20); (4) when it is false: for a revertable gate call `revert`, then return; (5) when it is true, call `onMatched`, which returns at once when the gate is already matched (below). `consume` contains no other statement: no timer test, no `propagate` call, no `resetPrior` call, no `reversionOutput` or `clearParentBit` call.
 
 **Invariants** (an earlier version of this section returned on no-match and called `output.consume` directly on match, which dropped the first three; DES-13):
 1. *Reversion.* A revertable gate that was matched and whose function becomes false on a signal clears its matched flag and then fires `reversionOutput` when it has one, otherwise `output.clearParentBit`. A gate that is not revertable, or was not matched, does neither.
 2. *The timer.* A new match goes through `onMatched`, which consults `propagationTimer`. `consume` never propagates directly.
 3. *`resetPrior`.* `onMatched` reaches `propagate`, which resets the input gates and counters before forwarding.
-4. *A matched gate matches once.* A signal that leaves a matched gate's function true changes nothing but the stored bit: `onMatched` is not called again, so a held match (2.2) is not rescheduled.
+4. *A matched gate matches once.* A signal that leaves a matched gate's function true changes nothing but the stored bit: `onMatched` returns before it reaches the timer, so a held match (2.2) is not rescheduled.
 5. *`clearInputBit` is not changed by this section.* It keeps its own two branches. When a child's reversion clears a bit and the gate thereby stops matching, it clears its flag and calls `output.clearParentBit` only; it does not fire `reversionOutput`, in the PR and here. `revert()` is therefore called from `consume` alone and is not shared with `clearInputBit`: sharing it would make a gate with a `reversionOutput` (the DSL's `oneOf`, whose reversion output is the veto) restart the sequence when one of its children reverts, which the PR does not do.
+
+**The matched bit only where it is read** (added after the Phase 2 gate, from the 2.G proposal "V5"). Every reader of a gate's matched bit is the gate itself: `consume` through `onMatched`, `clearInputBit`, `activate` and `LogicGateTimerAction.execute`. For a gate with no timer that cannot revert, `onMatched` sets the bit and `resetPrior` clears it before `output.consume` runs, so nothing can read it, and setting and clearing it is wasted work on every match. Such a gate does not touch the mask. `onMatched` (2.2) becomes:
+```java
+void onMatched(SequenceMemory memory, ValueResolver vr) {       // visibility as built
+    if (propagationTimer == null && !statusCanRevert) {         // nothing reads the bit: never set it
+        propagate(memory, vr);
+        return;
+    }
+    if (memory.isLogicGateMatched(this)) return;                // invariant 4
+    memory.setLogicGateMatched(this, true);
+    if (propagationTimer == null) {
+        propagate(memory, vr);
+        return;
+    }
+    propagationTimer.matched(this, memory, vr);                 // then as 2.2
+    if (!propagationTimer.holdsMatch() || !memory.hasJobHandle(gateIndex)) propagate(memory, vr);
+}
+```
+and in `resetPrior` (2.3), `if (!statusCanRevert) memory.resetLogicGateMemory(this);` becomes: for a gate with no timer, `memory.getLogicGateMemory()[gateIndex] = 0` (its bit was never set); otherwise `resetLogicGateMemory` as before. `clearInputBit`, `activate`, `deactivate` and the timer action do not change. Plan 2.2 invariant 1 (the flag is set in one place, `onMatched`) holds. Measured at 2.G on a version with the shortcut in `consume` (journal 2.G, table 3): `outputDispatch` pr-single 10.2 to 8.65 ns, `leafGates` leaf-per-pattern 12.7 to 11.9, `gatePredicate` real-4ops 3.3 to 2.57, `betaFilterIndexed` 100 10.5 to 9.8. Placing it in `onMatched` keeps `consume` as this section has it; whether that keeps the gain is measured.
+
+**Why an empty loop cost 0.3 ns** (required, whatever G10 shows). The guard of 2.1 removed the cost of `resetPrior`'s counter loop for gates without counters, but did not explain it. If the cause is the fixed cost of entering a counted loop (the safepoint handling that is half of `betaFilterLinear` 1's cost, 6.1), other loops on the hot path that are usually empty pay it too. The first candidate is `resetPrior`'s `for (LogicGate gate : inputGates)`: since 2.4 most gates take patterns directly and have no child gates. Measure: (1) at `863acd71fea` (no guard), `outputDispatch` pr-single and `leafGates` leaf-per-pattern with `-XX:-UseCountedLoopSafepoints`, then with `-XX:LoopStripMiningIter=0`, beside the same at the guard: does the gap close? (2) A guard of the same kind before the `inputGates` loop, with `leafGates` (both rows), `outputDispatch` and `stepTransition`. Keep it when a row improves by more than its error; otherwise remove it and report the figures. If (1) confirms the loop-entry cost, the learned notes get the rule: a loop on the hot path that is usually empty gets a guard.
 
 **Check:** One test per invariant. 1: `PatternDSLSequenceOneOfStepTest` (veto on over-match) and `PatternDSLSequenceNoneOrAllStepTest` (parent bit cleared). 2: `PhreakSequencerTimeoutTest` and the delay-timer tests of 2.2. 3: the `and(oneOf(A, B), C)` test of 2.3. 4: a two-input OR gate holding a match under a `DelayFromMatchTimer` receives an event on its other input: one job is scheduled, with its original due time. 5: a gate with a `reversionOutput` that loses its match through `clearInputBit` does not fire it. `VetoSignalProcessorTest` and `PhreakSequencerAbsentOneOfNoneOrAllStepTest` pass. `javap -c` size of `consume` is at most 325 bytes.
 

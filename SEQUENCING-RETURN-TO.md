@@ -78,3 +78,13 @@ uses all three kinds of timer. No benchmark uses timers.
 **Settles it:** a benchmark of a rule base with all three timers; if the calls show, a
 switch on the timer kind as 6.20 did for gate functions.
 **Evidence:** journal, 2.2b.
+
+## 8. Losses of Phase 2 that are not attributed
+
+`counterOverhead` any (sequences with counters) lost about 5% between 2.1b and the
+gate, and the guard of `1b57e5aefe2` does not touch it (it skips the loop only when
+there are no counters). `gatePredicate` real-1type is 0.2 ns over the phase start
+after the 2.G proposal; it is a `CUSTOM` gate, which the DSL does not build.
+**Settles it:** an A/B per commit of 2.1b to 2.4 on `counterOverhead` any, in one
+session, with `signalThroughput` as the control.
+**Evidence:** journal, 2.G, Unexpected and Open (4).

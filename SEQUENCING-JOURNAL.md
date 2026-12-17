@@ -531,3 +531,13 @@ Why it preserves behaviour: every reader of a gate's matched bit is the gate its
 **Pivots:** none.
 **Open:** Distinct `sequenceIndex` in `0..n-1` (Breakdown 3.2 step 3, Plan 3.2) is a precondition that nothing checks; 7.10's rules S2 to S4 do not name it. A duplicate index silently shares one `SequenceMemory` between two sequences. For the person: should 7.10 (or 4.4) add a check? After 3.6 the `activate`/`deactivate` sites of `DefaultController.next` see three receiver classes (6.10 records it).
 **Squash group:** sub-sequences: 4.5 + 3.2
+
+### Decision — Phase 2 G10: guard kept, fix in 6.8
+Not a chunk: added by the documentation maintainer for the project lead's decision of 2026-12-17, on the 2.G Open list. Nothing in `drools/` changed for it.
+**Carried forward:** As the latest chunk entry, with these changes. **Phase 2's G10 failures are not excepted; their fix is chunk 6.8** (Plan 6.8 and Breakdown 6.8, rewritten): V5's idea, the matched bit set only by a gate that has a timer or can revert, placed in `onMatched` so that `consume` keeps 6.8's shape; and two measurements of why an empty loop cost 0.3 ns, required whatever G10 shows, with a guard on `resetPrior`'s `inputGates` loop kept only if it measures. Until 6.8, a row of 2.G table 1 is reported as new only if worse than its "with guard" figure. The guard of `1b57e5aefe2` is accepted and documented (Plan 2.1, Breakdown 2.1b step 4); it stays whatever 6.8 finds. `gatePredicate real-4ops` is judged from 2.G on against 3.256 ± 0.009 ns (Breakdown 2.G; Instructions G10 points there). Deferred: `counterOverhead` any's 5% and real-1type's 0.2 ns (`SEQUENCING-RETURN-TO.md` item 8).
+**What changed:** Plan 2.1, 6.8; Breakdown 2.1b, 2.G, 6.8; Instructions G10; `SEQUENCING-RETURN-TO.md` item 8; learned notes (the two 2.G "reported" lines answered and removed).
+**Reason:** the guard is right whatever the cause: a gate with no counters has no reason to enter the loop. But it hides a cost that is not explained, and an empty loop costing 0.3 ns may be the loop-entry cost of 6.1 showing on other hot loops; so the cause is measured even though the rows will pass. V5 removes work nothing reads, as the cached anchor tuple did; 6.8 already rewrites `consume` and `onMatched`, so it goes there rather than in a chunk of its own.
+**Unexpected:** none.
+**Pivots:** none
+**Open:** nothing new.
+**Squash group:** none
