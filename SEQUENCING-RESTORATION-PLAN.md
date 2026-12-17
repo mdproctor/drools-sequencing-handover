@@ -1559,6 +1559,22 @@ public static List<Sequence> populateSequences(Sequence sequence, List<Sequence>
 ```
 `SequenceStep` gets `getChildSequence()`. This change is made together with 3.2, which cannot run without it.
 
+**The sequences are checked when they are collected** (added after 3.2). `SequencerMemoryImpl` keeps one `SequenceMemory` per sequence index for each left tuple, so the index is a sequence's identity within its node: two sequences with one index, or one `Sequence` object at two places in the tree, would share a memory and corrupt each other without an error. Neither the original nor the PR checks this; the original could not meet the case, because only its tests built sequences. The `Sequencer` constructor, the one place that sees every sequence of a node, checks after `populateSequences`:
+```java
+for (int i = 0; i < sequences.length; i++) {
+    for (int j = 0; j < i; j++) {
+        if (sequences[j] == sequences[i]) throw new IllegalArgumentException("Sequence " + sequences[i].getSequenceIndex() + " appears more than once in the sequence tree");
+    }
+}
+boolean[] seen = new boolean[sequences.length];
+for (Sequence s : sequences) {
+    int k = s.getSequenceIndex();
+    if (k < 0 || k >= seen.length || seen[k]) throw new IllegalArgumentException("Sequence indexes of a node must be 0.." + (seen.length - 1) + ", each once; got " + k);
+    seen[k] = true;
+}
+```
+plus `sequences[0].getSequenceIndex() == 0` (the root). Build time only; the quadratic identity loop is over the node's sequences, a handful. A rule built from the DSL never fails it, because the builder of 4.6a gives indexes from `SequenceNodeBuild.nextSequenceIndex`; it guards hand-wired sequences (`Sequence.builder(int)`, tests). Do not use `SequenceScope.open()` as a sequence index: it counts the sequence nodes of a rule, not the sequences of a node. Tests: two sequences with one index, an index of n, a root not at 0, and one child at two steps each throw; the sub-sequence tests of 3.2 build without error.
+
 **Performance:** Runs once at build time, not per-event. `instanceof` + cast on a small array is fine here.
 
 ### 4.5 Per-filter data model across sub-sequence boundaries
