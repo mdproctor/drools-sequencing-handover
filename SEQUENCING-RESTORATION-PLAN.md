@@ -1005,12 +1005,12 @@ public class SequenceStep extends AbstractStep {
 |---|---|
 | `sequencerMemory.getCurrentStep()` | `getCurrentSequenceStep(sequencerMemory)`, a helper added to `AbstractPhreakSequencerSubsequenceTest`: -1 when `getStackDepth() == 0` or the current sequence is at `steps.length`, otherwise `getCurrentSequence().getStep()` |
 | `stack.size()` | `getStackDepth()` |
-| `stack.get(stack.size() - 1)`, and `stack.get(1)` at depth 2 | `getCurrentSequence()` |
-| `stack.get(0)` | `getSequenceMemory(getSequencer().getSequence())` |
+| `stack.get(stack.size() - 1)`, and `stack.get(1)` at depth 2 | `getCurrentSequence()`, with `getStackDepth()` asserted equal to the original's stack size at that point |
+| `stack.get(0)` at depth d | the entry at the bottom of the stack: `getParentSequence` applied d - 1 times to `getCurrentSequence()` (at depth 1, `getCurrentSequence()` itself), with `getStackDepth() == d` |
 | `stack.isEmpty()` after the root completed | `getStackDepth() == 1`, with the root at `steps.length` (3.1, invariant 2) |
 | `stack.isEmpty()` after a failure | `getStackDepth() == 0` (3.1, invariant 3) |
 
-The existing `getCurrentStep(sequencerMemory)` helper keeps reporting the root's step (3.1) and is not used by the ports. `getCount()` assertions are unchanged (3.3).
+The existing `getCurrentStep(sequencerMemory)` helper keeps reporting the root's step (3.1) and is not used by the ports. `getCount()` assertions are unchanged (3.3). `getSequenceMemory(getSequencer().getSequence())` is not a translation of `stack.get(0)`: it looks the root up by its sequence and returns it whatever the stack holds, so an assertion on it cannot fail (found in the review of 3.2). Every assertion that read a stack position in the original also asserts the depth, because the original's `get(i)` failed when the stack was shorter.
 
 **Performance vs original:** Better — no `addEmpty()` / `resetHeadByOffset()`, no allocation per activation.
 
