@@ -541,3 +541,14 @@ Not a chunk: added by the documentation maintainer for the project lead's decisi
 **Pivots:** none
 **Open:** nothing new.
 **Squash group:** none
+
+### 3.2 correction — stack positions read from the stack, with the depth asserted
+Not a chunk: Breakdown 3.2 step 6 redone for the translation table corrected in `ddf005c` (Plan 3.2, "Porting the original's sub-sequence tests"), at the person's request. Nothing under `src/main` changed.
+**Carried forward:** As the decision entry before it, with this change: the two ported sub-sequence tests read `stack.get(0)` as `getParentSequence(getCurrentSequence())` and assert `getStackDepth()` at every point that reads a stack position. A test that reads a stack position asserts the depth beside it.
+**What changed:** `PhreakSequencerSubsequenceTest.testSubSequence`: the three `getSequenceMemory(getSequencer().getSequence())` assertions become `getParentSequence(getCurrentSequence())`, and the two after `fhB1` and `fhB2` get `getStackDepth() == 2` (the first already had it). `PhreakSequencerSubsequenceLoopTest.testSubSequence`: the same for its two root lookups (depth added to the second), and `getStackDepth() == 2` before each of the four `getCurrentSequence()` reads that translate the original's `stack.get(1)`. G1 225 + 262, 1 skipped, before and after the mutation run.
+**Differed from Plan:** nothing.
+**Nuances:** `SequencerMemoryImpl.getSequenceMemory(seq).getSequence()` is `seq` for any memory ever created, which is why the old line could not fail. `getParentSequence` walks the live stack and returns null when the child is not on it above depth 1, so the new line can fail. Mutant: the guard of `SequenceStep.deactivate` replaced by `if (true)` (a completed child popped twice, the root lost). The committed tests ran past every root lookup and failed only at the final root-step check (lines 123 and 141); the corrected tests fail at the first depth assertion after the root is lost (lines 110 and 116).
+**Unexpected:** none.
+**Pivots:** none.
+**Open:** nothing new.
+**Squash group:** sub-sequences: 4.5 + 3.2
