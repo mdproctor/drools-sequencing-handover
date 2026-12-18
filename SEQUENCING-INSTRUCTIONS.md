@@ -190,7 +190,7 @@ Run the benchmarks of Breakdown chunk 0.1 and the zero-allocation test of chunk 
 
 ### G11 — Second-pass design review
 
-1. List the methods in the phase's diff whose body is one call that passes the method's own parameters unchanged. Each must implement an interface or abstract method. The phase's diff is `git diff <commit before the phase's first chunk> HEAD`; for a chunk that lists G11 itself it is the chunk's own diff (`git diff HEAD`); for the final gate it is everything since the commit before chunk 0.3.
+1. List the methods in the phase's diff under `src/main` whose body is one call that passes the method's own parameters unchanged (test helpers are not in scope: P9 and Hard Rule 5 are about the code that runs). Each must implement an interface or abstract method. The phase's diff is `git diff <commit before the phase's first chunk> HEAD`; for a chunk that lists G11 itself it is the chunk's own diff (`git diff HEAD`); for the final gate it is everything since the commit before chunk 0.3.
 2. Once chunk 6.11 is committed, and in chunk 6.11 itself: every instance field of the classes in the Plan 6.11 tables is `final`, or is on that section's list of fields that cannot be final, or, until chunk 7.9 is committed, is in its "Final from 7.9" table. Until then this step is not run; chunk 6.11 is what makes the fields final.
 3. `javap -c` size of each hot-path method (Plan 6.15 list) that exists is at most 325 bytes.
 
