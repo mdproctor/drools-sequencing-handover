@@ -667,7 +667,7 @@ Reasons. The first row: Plan 6.1, "The cost at one waiting tuple is accepted". T
 
 **Verify:**
 - G2: `CompositeController.next` and `end` run on the path of `Sequence.next` (Plan 6.15 list) and contain no `new`, `->` or `::`; the modifier loop is indexed and is in `start` and `restart` only.
-- G3 expected count: `Sequence.next` → `CompositeController.next` → `primary.next` (final, direct). One extra call for sequences with a composite, none otherwise.
+- G3 expected count: `Sequence.next` → `CompositeController.next` → `primary.next` (final, direct). One extra call for sequences with a composite, none otherwise, while a rule base uses at most two controller classes; with more, `controller.next` in `Sequence.next` is megamorphic for every sequence (Plan 6.10, "Controllers").
 - New tests, in `PhreakSequencerCompositeControllerTest`, Composite(Loop, Timeout): three passes inside the deadline fire once and leave no job scheduled; the deadline is not re-armed by a loop pass (one job, with the original due time, during pass two); the deadline expiring during pass two fails the sequence and leaves no adapter registered; a veto during pass one re-arms (one job, due one full deadline after the veto). The loop predicate of these tests is `m.getCount() < 2` (three passes).
 - New test, same class: a veto during pass two. After the vetoing event `getCount()` is 0, the sequence is at step 0, and one job is scheduled, due one full deadline after the veto; three further passes inside that deadline fire the rule once.
 - New test, same class (Plan 3.1, "A callback that inserts an event, or moves the clock"; Plan 3.3, "A predicate that stops the sequence"), with a session that is not thread-safe: the loop predicate advances the pseudo clock past the deadline when it is called at the end of pass one. The root is at `steps.length` while the predicate runs, and the deadline fails it there because chunk 3.1b removed the test of the step from `SequenceTimerAction.execute` (Plan 3.1, "A deadline that expires at the end of a pass"). After the event that ends pass one: stack depth is 0, the root is at `steps.length`, `getCount()` is 0 (the count was not incremented), no adapter registered, no job scheduled, and the rule does not fire.
@@ -1023,7 +1023,7 @@ Reasons. The first row: Plan 6.1, "The cost at one waiting tuple is accepted". T
 **Files:** `docs/sequencing-call-sites.md` (new), `SRC_SP/LogicGate.java` (one-line pointer)
 **Do:**
 1. Run `bash sequencing-review-bench/run.sh signalThroughput -f 1 -jvmArgsAppend "-XX:+UnlockDiagnosticVMOptions -XX:+PrintInlining"` with its output redirected to a file. In `docs/sequencing-call-sites.md` record, for each method on the Plan 6.15 list, whether the output shows it inlined and at what depth, quoting the line.
-2. In the same document write the call-site table of Plan 6.9, with the receiver classes that exist in the code at this chunk for each site.
+2. In the same document write the call-site table of Plan 6.9, with the receiver classes that exist in the code at this chunk for each site, including `controller.next` in `Sequence.next` (Plan 6.10, "Controllers").
 3. `LogicGate.java`: add the one line `// Call sites and inlining record: docs/sequencing-call-sites.md` above the class declaration.
 
 **Verify:**

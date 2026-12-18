@@ -88,3 +88,13 @@ after the 2.G proposal; it is a `CUSTOM` gate, which the DSL does not build.
 **Settles it:** an A/B per commit of 2.1b to 2.4 on `counterOverhead` any, in one
 session, with `signalThroughput` as the control.
 **Evidence:** journal, 2.G, Unexpected and Open (4).
+
+## 9. The controller call site
+
+Since 3.4 `SequenceController` has two direct implementors, `DefaultController` and
+`CompositeController`, so `controller.next` in `Sequence.next` turns megamorphic in a rule
+base that uses three or more controller classes, and `DefaultController.next` stops being
+inlined there for every sequence. Not measured.
+**Settles it:** a benchmark with default, loop, timeout and composite controllers in one
+rule base; if the cost shows, `CompositeController extends DefaultController`.
+**Evidence:** Plan 6.10, "Controllers"; review of 3.4.
