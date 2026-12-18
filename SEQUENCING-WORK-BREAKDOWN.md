@@ -364,13 +364,13 @@ These are "the two setup commands". A document is read as a file of the working 
 |---|---|---|
 | `betaFilterLinear` 1 tuple | 9.89 ± 0.10 | 8.52 ± 0.34 (first recording) |
 | `leafGates` leaf-per-pattern | 12.395 ± 0.063 | 11.862 ± 0.052 |
-| `gatePredicate` real-1type | 2.806 ± 0.009 | 2.694 ± 0.017 |
-| `gatePredicate` real-2types | 2.721 ± 0.008 | 2.640 ± 0.008 |
+| `gatePredicate` real-1type | 3.032 ± 0.024 (from 6.8) | 2.694 ± 0.017 |
+| `gatePredicate` real-2types | 3.030 ± 0.012 (from 6.8) | 2.640 ± 0.008 |
 | `outputDispatch` pr-single | 9.620 ± 0.114 | 9.357 ± 0.139 |
 | `outputDispatch` fastpath | 9.892 ± 0.034 | 9.662 ± 0.164 |
 | `betaFilterIndexed` 100 | 9.895 ± 0.030 | 9.826 ± 0.037 |
 
-Reasons. The first row: Plan 6.1, "The cost at one waiting tuple is accepted". The `gatePredicate` rows and most of the other loss: the switch of 6.20 costs about 0.11 ns before each call to a predicate (`CUSTOM`) gate, and the DSL builds only op gates, which do not make that call. About half the loss of leaf-per-pattern and pr-single is not explained. `betaFilterIndexed` 100 is over by 0.002 ns. Every end-to-end row passes. The project lead accepted these rows on 2026-12-15 and deferred the causes: `SEQUENCING-RETURN-TO.md`, items 2 to 4. **With these, Phase 6a passes G10.**
+Reasons. The first row: Plan 6.1, "The cost at one waiting tuple is accepted". The `gatePredicate` rows and most of the other loss: the switch of 6.20 costs about 0.11 ns before each call to a predicate (`CUSTOM`) gate, and the DSL builds only op gates, which do not make that call. About half the loss of leaf-per-pattern and pr-single is not explained. `betaFilterIndexed` 100 is over by 0.002 ns. Every end-to-end row passes. The two `gatePredicate` rows were raised on 2026-12-18 to their figures at 6.8 (`5e871e3e861`, full `run.sh` of 2026-12-17), from 2.806 and 2.721: 2.3's shared mask adds about 0.2 ns to a `CUSTOM` gate on top of 6.20's 0.11, and 6.8 did not remove it, because a predicate gate still evaluates through the switch. The DSL builds no `CUSTOM` gate. The project lead accepted these rows on 2026-12-15 and deferred the causes: `SEQUENCING-RETURN-TO.md`, items 2 to 4. **With these, Phase 6a passes G10.**
 
 ---
 

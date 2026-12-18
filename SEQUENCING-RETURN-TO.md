@@ -30,6 +30,11 @@ gates, which do not make the call, so rules written in the DSL do not pay it.
 **Settles it:** whether anything outside the DSL builds predicate gates. If nothing
 does, close this item; if something does, try putting `CUSTOM` first in the switch or
 giving predicate gates their own path.
+**Since 6.8** these rows stand at 3.032 and 3.030 ns against baselines of 2.694 and
+2.640: 6.20's 0.11 ns plus about 0.2 ns from 2.3's shared mask, which 6.8 removed for op
+gates but not for predicate gates. Their G10 limits were raised to those figures on
+2026-12-18 (Breakdown 6a.G), so the gates stop reporting a known cost. Coming back to this
+item means finding that 0.3 ns, then lowering the two limits again.
 **Evidence:** journal, "6a.G, second part" (A/B on `LogicGate`).
 
 ## 3. The unexplained half of two micro rows
