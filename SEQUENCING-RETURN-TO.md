@@ -57,6 +57,8 @@ unrolling, loop predication and range-check elimination were tried and do not mo
 
 ## 5. Micro rows whose baseline error is below the daily drift
 
+**Done on 2026-12-18:** the 1% floor is in Instructions G10. Kept here as the record.
+
 Some micro rows have baseline errors under 1% (`leafGates direct-inputs` ± 0.3%), and
 they move by about 1% within a day with no change to the code. G10 can fail them on
 drift alone, as it did `direct-inputs` at 6a.G and `betaFilterIndexed` 100 against the
