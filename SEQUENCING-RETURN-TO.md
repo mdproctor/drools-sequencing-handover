@@ -119,3 +119,16 @@ compiled ahead of `drools-base/target/classes` on `run.sh`'s classpath, offsets 
 with JOL or `-XX:+PrintFieldLayout`, run on `gatePredicate`, `leafGates` and
 `stepTransition` in one session.
 **Evidence:** journal, 6.2; Plan 6.2.
+
+## 11. Inlining depth on the completion path
+
+`SequencerMemoryImpl.match` is reached at inlining level 11 from `ObjectTypeNode`, and the
+drools-core rule-firing calls below it print `inlining too deep` at level 17
+(`MaxInlineLevel` 15). Every sequencing method on the path inlines; only drools-core's
+calls under a completed match do not. It runs once per completed match, not per signal,
+and inlining cold completion code into the hot signal methods could make them worse.
+**Settles it:** the whole-session profile. Only if completions are as frequent as signals
+in a realistic workload (nearly every event completes a sequence) and the completion path
+shows in the profile: shorten the sequencing part of the chain (for example
+`TerminatingSignalProcessor.consume` → `Sequence.next` → `controller.next`) and measure.
+**Evidence:** journal, 6.10, Unexpected (1); `docs/sequencing-call-sites.md`.
