@@ -108,6 +108,8 @@ rule base; if the cost shows, `CompositeController extends DefaultController`.
 
 ## 10. Field order of LogicGate
 
+**Brought forward on 2026-12-28:** measured before 6b.G (Breakdown 6b.G). Kept here until the result is in.
+
 6.2 committed one order. The Plan's first lists, a reading of the code and the measured
 reads each gave a different answer, and no benchmark compared orders. The likely gain is
 small: the object is about 72 bytes and is not aligned to a cache line, so line sharing
