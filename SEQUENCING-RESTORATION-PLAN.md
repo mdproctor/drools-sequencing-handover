@@ -2085,22 +2085,13 @@ The array without the cached tuple is slower than the list in a session, althoug
 
 Java lays out object fields by type (longs first, then ints, then references, then booleans). Within the same type, the JVM picks an order. We can't control exact layout, but we can influence it by keeping hot fields in the same type group.
 
-**LogicGate hot fields** (accessed on every consume):
-- `int gateIndex` — index into `gateMemory`
-- `long allMatched` — comparison target for the gate function
-- `long matchedBit` — this gate's bit in `matchedMask` (2.3)
-- `int op` — gate function selector (6.20)
-- `SignalProcessor output` — downstream propagation
-- `boolean statusCanRevert` — read on every signal that does not match
+**What is read, and how often** (measured in 6.2: a copy of `LogicGate` that counted every field read, over the 12 `EndToEndBenchmarks` rows and three DSL topologies; journal 6.2). An earlier version of this section listed hot and cold fields from a reading of the code, and was wrong on four of them.
+- Every signal: `gateIndex`, `op`, `allMatched`; and `statusCanRevert` when the gate does not match.
+- Every match: `statusCanRevert`, `propagationTimer`, `output`, `inputGates`, `inputCounters` (`onMatched`, `propagate`, `resetPrior`).
+- Every step transition: `filterIndexes`, `signalAdapterIndexes`, `matchedBit` (in `activate` and `deactivate`; on the match path only for a gate that is timed or can revert).
+- Never at run time: `reversionOutput` (a reversion only), `predicate` (`CUSTOM` gates only), `vetoInput` (read when adapters are built).
 
-**LogicGate cold fields** (accessed only during activate/deactivate/reset, or for optional features):
-- `int[] filterIndexes`, `int[] signalAdapterIndexes`
-- `LogicGate[] inputGates`, `ConditionalSignalCounter[] inputCounters`
-- `PropagationTimer propagationTimer`
-- `SignalProcessor reversionOutput`
-- `LongBiPredicate predicate` — custom gate functions only, after 6.20
-
-**Recommendation:** Declare hot fields first in the class. While Java doesn't guarantee field ordering, HotSpot's default layout algorithm processes fields in declaration order within each size class. Hot fields declared first are more likely to land in the same cache line. With compressed oops the object header is 12 bytes and the hot fields above are 29 bytes, so the hot region fits in one cache line.
+**What declaration order can do.** HotSpot lays fields out by size (longs, then ints, then references, then booleans), in declaration order within a size. A `LogicGate` is about 72 bytes with compressed oops, more than one 64-byte line, and objects are aligned to 8 bytes, not to a line, so which fields share a line with the header depends on where the object lies, not on the order alone. The per-signal fields are 17 bytes. Declaring them first within their size can only raise the chance that they share a line; the gain, if any, is below what the benchmarks resolve. The order 6.2 committed stands. Whether another order is faster is settled only by a benchmark (`SEQUENCING-RETURN-TO.md` item 10), with the offsets checked by JOL or `-XX:+PrintFieldLayout` before each variant is run.
 
 ### 6.3 Make SignalAdapter.receive() and DynamicFilter fields final
 
@@ -2111,8 +2102,7 @@ The JIT inlines `final` methods aggressively and hoists `final` field reads out 
 ```java
 public class SignalAdapter {
     private final SignalProcessor output;    // final
-    private final int signalBitIndex;        // final
-    private final long signalBitMask;        // final (6.5)
+    private final long signalBitMask;        // final (6.5); since 6.21 there is no signalBitIndex field: the constructor parameter computes the mask
     private final int filterIndex;           // final
     private final SequenceMemory memory;     // final
     private final boolean records;           // final (3.7)
@@ -2198,7 +2188,7 @@ In `LogicGate.consume()`:
 | `LogicGateOutputSignalProcessor` fields | Add `final long mask1`-`mask4` (`1L << (indexN - 1)`) for `consume`. `index1`-`index4` stay `int` for `clearParentBit`. The loop for five or more targets passes `1L << (signalIndexes[i].getBitIndex() - 1)`. `SignalIndex` does not change |
 | Benchmark sources (`sequencing-review-bench/src/seqbench/`) | The `SignalProcessor` subclasses in `Support.java` and the `consume` callers take the new signature |
 
-**Note on `clearInputBit()`:** The `clearInputBit()` method and `clearParentBit()` on `LogicGateOutputSignalProcessor` still need the bit INDEX (not mask) to clear a specific bit via `~(1L << (bitIndex - 1))`. Keep the `int signalBitIndex` on `SignalAdapter` and in `SignalIndex` for these paths. The mask is for the forward (set-bit) hot path only.
+**Note on `clearInputBit()`:** The `clearInputBit()` method and `clearParentBit()` on `LogicGateOutputSignalProcessor` still need the bit INDEX (not mask) to clear a specific bit via `~(1L << (bitIndex - 1))`. Keep the bit index in `SignalIndex` for these paths. The mask is for the forward (set-bit) hot path only. (`SignalAdapter` kept a `signalBitIndex` field until 6.21 removed it: nothing read it after 6.5.)
 
 **Expected dispatch count (G3):** unchanged; this is a parameter type change.
 
@@ -2384,7 +2374,9 @@ Every field set once at construction time must be `final`. This is not just defe
 | Class | Fields |
 |-------|--------|
 | LogicGate | `gateIndex`, `allMatched`, `op`, `predicate`, `filterIndexes`, `signalAdapterIndexes`, `statusCanRevert` |
-| SignalAdapter | `output`, `signalBitIndex`, `signalBitMask`, `filterIndex`, `memory`, `records`, `filter` (6.21), `anchorTuple` (6.1) |
+| SignalAdapter | `output`, `signalBitMask`, `filterIndex`, `memory`, `records`, `filter` (6.21), `anchorTuple` (6.1) |
+| SequencerMemoryImpl | `sequencer`, `nodeMemory` (made final by 6.11; each is assigned once in the constructor) |
+| SequenceNode.SequenceNodeMemory | `leftTupleMemory`, `stagedChildTuples`, `filters`, `node` (made final by 6.11, as above) |
 | ConditionalSignalCounter | `counterIndex`, `matchedBit`, `constraint` |
 | TerminatingSignalProcessor | (singleton) |
 | VetoSignalProcessor | (singleton) |
@@ -2395,7 +2387,7 @@ Every field set once at construction time must be `final`. This is not just defe
 | Step subtypes | `failureHandler` (AbstractStep, 3.8), `childSequence` (SequenceStep), `action` (ActionStep), `circuit` (LogicCircuitStep) |
 | Step.StepFactory | `type`, `circuit`, `sequence`, `action`, `failureHandler` (3.8) |
 
-What this section changes in the code is small, because most of these fields were declared final by the section that added them. Not yet final when this section is applied, and made final by it: `LogicGate.allMatched`, `signalAdapterIndexes` and `statusCanRevert`; `SignalAdapter.output`, `signalBitIndex`, `filterIndex` and `memory`; `DynamicFilter.constraint` and `adapterIndex`; `Sequence.steps`. `statusCanRevert` is assigned after a `this(...)` call today; the shorter `LogicGate` constructors are changed to delegate to the longer ones, passing `false`, so that each of the two six-argument constructors (predicate and op, 6.20) is the only one in its chain that assigns it. The visibility of `allMatched` does not change. No constructor signature changes and no method is added.
+What this section changes in the code is small, because most of these fields were declared final by the section that added them. Not yet final when this section is applied, and made final by it: `LogicGate.allMatched`, `signalAdapterIndexes` and `statusCanRevert`; `SignalAdapter.output`, `filterIndex` and `memory`; `DynamicFilter.constraint` and `adapterIndex`; `Sequence.steps`; the six fields of `SequencerMemoryImpl` and `SequenceNodeMemory` above. `statusCanRevert` is assigned after a `this(...)` call before this section. A constructor that starts with `this(...)` cannot assign a final field, so the private constructor of 6.20 takes `boolean statusCanRevert` and is the only constructor that assigns it; the public constructors without the argument pass `false` (Drools' own pattern, as in `Pattern` and `Declaration`). The visibility of `allMatched` does not change. No constructor signature changes and no method is added.
 
 **Final from 7.9 (each has a setter until then):**
 

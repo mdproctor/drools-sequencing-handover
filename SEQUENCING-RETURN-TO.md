@@ -105,3 +105,15 @@ inlined there for every sequence. Not measured.
 **Settles it:** a benchmark with default, loop, timeout and composite controllers in one
 rule base; if the cost shows, `CompositeController extends DefaultController`.
 **Evidence:** Plan 6.10, "Controllers"; review of 3.4.
+
+## 10. Field order of LogicGate
+
+6.2 committed one order. The Plan's first lists, a reading of the code and the measured
+reads each gave a different answer, and no benchmark compared orders. The likely gain is
+small: the object is about 72 bytes and is not aligned to a cache line, so line sharing
+depends on its address more than its order. Low priority.
+**Settles it:** variants of `LogicGate.java` with the field block in another order,
+compiled ahead of `drools-base/target/classes` on `run.sh`'s classpath, offsets checked
+with JOL or `-XX:+PrintFieldLayout`, run on `gatePredicate`, `leafGates` and
+`stepTransition` in one session.
+**Evidence:** journal, 6.2; Plan 6.2.
