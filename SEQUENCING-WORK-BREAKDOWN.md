@@ -1013,7 +1013,7 @@ Reasons. The first row: Plan 6.1, "The cost at one waiting tuple is accepted". T
 - Invariant 3: `PatternDSLSequenceEdgeCaseTest` (`betaExprInSequenceStepOnlyMatchesOwnAnchor`) and `PatternDSLSequenceAbsentStepTest` (`betaAbsenceVetoesOnlyTheCorrelatedAnchor`) pass.
 - Invariant 5: `ZeroAllocationTest` passes, including its beta case.
 - G7: each line removed from `assertObject` that names `deliveryMark` is matched by a line added to `assertObjectBeta`.
-- G3 expected count: `assertObject` loses the two beta-path interface calls and `receive`, which move to `assertObjectBeta`; the call it gains is to a private method.
+- G3 expected count: `assertObject` goes from 8 call sites to 3 by the rule: the two beta-path interface calls, `receive`, `getRegistrationStamp` and `getAnchorTuple` move to `assertObjectBeta`; the call it gains is to a private method.
 
 ### 6.10 — Inlining record and call-site table
 
@@ -1038,7 +1038,7 @@ Reasons. The first row: Plan 6.1, "The cost at one waiting tuple is accepted". T
 **Do:** Run the four phase gates and report each result.
 - G8: Phase 6b restores no capability; report "none" and run the G1 suite.
 - G9: no row of Comparison section 4 names Plan 6.2, 6.8, 6.9, 6.10, 6.11 or 6.15; list the five chunk commits.
-- Before the gates, the field-order measurement of `SEQUENCING-RETURN-TO.md` item 10 (brought forward by the project lead, 2026-12-28): the committed order of 6.2 against at least two others, for example the per-signal fields first and the measured-read order of Plan 6.2, in one session, offsets checked first. Report each variant beside the committed one. Change the order only when a variant is better by more than the two errors and the 1% floor on a row, and no row is worse; otherwise keep 6.2's order. Either way the result is recorded in the journal.
+- Before the gates, the field-order measurement of `SEQUENCING-RETURN-TO.md` item 10 (brought forward by the project lead, 2026-12-28): the committed order of 6.2 against at least two others, for example the per-signal fields first and the measured-read order of Plan 6.2, in one session, offsets checked first. Report each variant beside the committed one. Change the order only when a variant is better by more than the two errors and the 1% floor on a row, in two runs of the pair (a single pair can be one outlier), and no row is worse; otherwise keep 6.2's order. Either way the result is recorded in the journal.
 
 **Verify:** G10: no benchmark in `baseline.txt` is worse than its baseline by the rule of G10; `ZeroAllocationTest` passes.
 

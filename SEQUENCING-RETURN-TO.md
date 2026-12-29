@@ -108,7 +108,7 @@ rule base; if the cost shows, `CompositeController extends DefaultController`.
 
 ## 10. Field order of LogicGate
 
-**Brought forward on 2026-12-28:** measured before 6b.G (Breakdown 6b.G). Kept here until the result is in.
+**Done at 6b.G (2026-12-29):** 6.2's order against the measured-read order and its reverse, offsets checked, two runs each, 12 rows: no order measured better (one apparent win did not repeat). 6.2's order kept. Field order is below what these benchmarks resolve.
 
 6.2 committed one order. The Plan's first lists, a reading of the code and the measured
 reads each gave a different answer, and no benchmark compared orders. The likely gain is
