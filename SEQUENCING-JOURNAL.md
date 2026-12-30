@@ -826,3 +826,13 @@ Not a chunk: the three "To do (small)" items of the review of Phases 3 and 4 and
 **Pivots:** none.
 **Open:** (1) for the maintainer: correct "one overlap" in Plan 7.4 and Breakdown 7.4, and decide whether `onStart` should read step 0 on a repeat start, as in the original; if so, a separate change with its own test. (2) Breakdown 5.1 indexes two sequencing documents in `docs/README.md` and leaves out `sequencing-lifecycle.md`. (3) No test in the suite was found that calls `restart` from a failure handler at the end of a pass (a search for its callers); only the scratchpad run covers that branch.
 **Squash group:** documentation: 7.4 + 7.11.
+
+### 7.11 — Thread-safety documentation
+**Carried forward:** As 7.4's, with these changes. Branch in `drools/` is at `49288623ee8` (7.4) plus this chunk's uncommitted diff. G1 is unchanged: 687 tests, 0 skipped (`drools-model-compiler` 225; `test-compiler-integration` 462). As built (7.11): `Sequence`, `Sequence.SequenceMemory`, `SequencerMemoryImpl`, `SequenceNode.SequenceNodeMemory` and `DynamicFilter` each have the one-line class Javadoc of Plan 7.11; no code changed. The full threading rule, with the configurations in which it does not hold, is in Plan 7.11 only, not in the code. 7.G is next; `betaFilterIndexed` 10,000 is still the row to trace before it (7.9's Open). Still open: as 7.4's.
+**What changed:** five comment lines in four files. The five strings are the Plan's, compared with `cmp`. None of the classes had a class-level Javadoc before. No test added: the chunk asks for none.
+**Differed from Plan:** nothing.
+**Nuances:** `Sequence.java`: the Javadoc is between 7.4's `// Lifecycle:` line and the class, so it is directly above the declaration; `javadoc` picks it up. "One per left tuple" on `SequenceMemory` is per sequence: a left tuple of a node with sub-sequences has one for the root and one for each child that has run (`SequencerMemoryImpl.getOrCreateSequenceMemory`, by `sequenceIndex`). `Sequence`'s own sentence says it from the other side. "Immutable after build" on `Sequence`: `gates` and `ownedSlots` are not final, but only the constructor (through `populateLogicGates`, public, with no other caller in the main sources searched) and `clone()` assign them.
+**Unexpected:** nothing.
+**Pivots:** none.
+**Open:** whether a KieBase with a sequence should refuse `FULLY_PARALLEL` is still undecided (Plan 7.11, "Open decision"); `KnowledgeBaseImpl.checkParallelEvaluation` has no case for it today (read).
+**Squash group:** documentation: 7.4 + 7.11.
