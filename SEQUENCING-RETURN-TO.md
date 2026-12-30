@@ -132,3 +132,16 @@ in a realistic workload (nearly every event completes a sequence) and the comple
 shows in the profile: shorten the sequencing part of the chain (for example
 `TerminatingSignalProcessor.consume` → `Sequence.next` → `controller.next`) and measure.
 **Evidence:** journal, 6.10, Unexpected (1); `docs/sequencing-call-sites.md`.
+
+## 12. Topology checks the DSL cannot reach
+
+The rules of Plan 7.10 are built to their text, with limitations accepted at 7.10
+(Plan 7.10, "Known limitations"): "propagates at activation" ignores output counters, so
+a veto XNOR over a counted, non-revertable custom child restarts without bound and a
+root whose counter is false at 1 counts as propagating; C5 (main root) and S3 miss a veto
+behind a counter; C4 passes a NOR or NAND gate with one qualifying AND parent among
+several; a revertable gate with a delay timer and a veto reversion output is accepted.
+None is reachable from the DSL, and the DSL layer could not guard them.
+**Settles it:** a direct user of the builders, or a DSL extension, that can reach one of
+them: then guard it in Plan 7.10's checks.
+**Evidence:** journal, 7.10; Plan 7.10, "Known limitations".
