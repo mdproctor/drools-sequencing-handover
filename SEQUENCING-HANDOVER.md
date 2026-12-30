@@ -129,7 +129,7 @@ thing in full.
 All are in the working folder. Apart from the journal and the learned notes, don't edit
 them: report what is wrong, and the correction arrives with `git pull`.
 
-- **Work Breakdown**: 68 chunks in dependency order. Each lists its files, numbered steps,
+- **Work Breakdown**: 70 chunks in dependency order. Each lists its files, numbered steps,
   and the tests and gates that must pass. This is what you work from.
 - **Plan**: the specification each chunk refers to: signatures, invariants and the reason
   for each. If a chunk and the Plan disagree, the Plan wins — please report it.

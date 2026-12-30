@@ -25,7 +25,7 @@ There are four documents, plus the review findings. Read them in this order:
    - **Phase 6** — performance improvements that go beyond both implementations.
    - **Phase 7** — API and UX improvements (builders, fluent DSL).
 3. **`SEQUENCING-INSTRUCTIONS.md`** — principles P1-P15 and review gates G1-G11, and how they are enforced.
-4. **`SEQUENCING-WORK-BREAKDOWN.md`** — the work as 68 chunks (59 work chunks and 9 phase gates), with dependencies and verification steps. Start with chunk 0.3.
+4. **`SEQUENCING-WORK-BREAKDOWN.md`** — the work as 70 chunks (61 work chunks and 9 phase gates), with dependencies and verification steps. Start with chunk 0.3.
 
 **Workflow:**
 1. Read all four documents in full

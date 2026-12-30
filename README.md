@@ -4,7 +4,7 @@ This repository is a working folder for restoring and optimising the sequencing 
 in Apache Drools. It holds the specification, the step-by-step procedure, the
 instructions for an AI assistant, and the scripts that guide each step.
 
-The work is done in 68 chunks, each independently verifiable and independently
+The work is done in 70 chunks, each independently verifiable and independently
 committable. An AI assistant implements each chunk from a written specification; you
 review every change and make every commit. Nothing lands without your eyes on the diff.
 
@@ -23,7 +23,7 @@ that are better than the original.
 **The plan:** merge the best of both — restore every removed capability, fix every
 performance regression, keep every PR improvement — in a structured, verifiable sequence.
 The plan is a written specification: every signature, every field, every invariant is
-decided before implementation starts. The 68 chunks apply it one piece at a time.
+decided before implementation starts. The 70 chunks apply it one piece at a time.
 
 **Why this layout:** the assistant implements from a specification, not from memory. This
 repository is what it reads at the start of every session. Fresh conversation, fresh
@@ -112,7 +112,7 @@ design decisions.
 |---|---|
 | `CLAUDE.md` | The assistant's orientation: performance first, verify don't guess, the cycle of a chunk |
 | `AGENTS.md` | Points tools that read this name to `CLAUDE.md` |
-| `SEQUENCING-WORK-BREAKDOWN.md` | The 68 chunks: files, steps, gates, dependencies |
+| `SEQUENCING-WORK-BREAKDOWN.md` | The 70 chunks: files, steps, gates, dependencies |
 | `SEQUENCING-RESTORATION-PLAN.md` | The specification: signatures, invariants, the reason for each |
 | `SEQUENCING-COMPARISON.md` | The original and the PR compared; the Hard Rules |
 | `SEQUENCING-REVIEW-FINDINGS.md` | The record of the review — evidence, not instruction |

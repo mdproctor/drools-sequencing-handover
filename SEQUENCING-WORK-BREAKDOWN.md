@@ -1227,12 +1227,46 @@ Reasons. The first row: Plan 6.1, "The cost at one waiting tuple is accepted". T
 
 **Verify:** `git diff HEAD` shows comment lines only, in five places.
 
+### 7.12 — FULLY_PARALLEL refused for a sequence; negative input count rejected
+
+**Plan:** Phase 7.11 ("Decided: a KieBase that contains a sequence refuses `FULLY_PARALLEL`"), Phase 7.1 (validation)
+**Gates:** G1, G2, G7
+**Depends on:** 7.11
+**Files:** `drools-core/src/main/java/org/drools/core/impl/KnowledgeBaseImpl.java`, `SRC_SP/LogicGate.java` (`Builder.validate`), `TEST/PhreakSequencerBuilderValidationTest.java`, a new test class in `TEST` for the parallel option, and a DSL test in `TEST_MC`
+**Do:**
+1. Read `KnowledgeBaseImpl.checkParallelEvaluation` and `disableParallelEvaluation`, and how the query case is found and reported. Add the case for a rule whose condition tree contains a `Sequence`, with a message that names the rule and says why (two threads on one sequence node memory, Plan 7.11). If the mechanism can keep `PARALLEL_EVALUATION` while refusing `FULLY_PARALLEL`, keep it; if it can only disable parallel execution as a whole, do that, and report which.
+2. `LogicGate.Builder.validate` rejects a negative `inputGates(count)`, with the builder's prefix and the count in the message (Plan 7.8). The learned note of 7.1 ("Reported document faults") is removed.
+3. Tests: a KieBase with a sequence rule built with `FULLY_PARALLEL` runs sequentially (or as step 1 found) and logs the message; one without a sequence keeps `FULLY_PARALLEL`; the rule's behaviour under the refused option is the same as without it (one fire). `inputGates(-1)` throws; `inputGates(0)` behaves as before.
+
+**Verify:** G1; the new tests fail on HEAD (the option is kept; the builder accepts -1).
+
+---
+
+### 7.13 — `onStart` sees step 0 on every start
+
+**Plan:** Phase 3.1 (the order of `Sequence.start`), Phase 3.5 (`onStart`), Phase 7.4 (the second overlap)
+**Gates:** G1, G2, G3, G6, G7, G11
+**Depends on:** 7.4, 7.9
+**Files:** `SRC_SEQ/Sequence.java`, `docs/sequencing-lifecycle.md`, `TEST/PhreakSequencerCallbacksTest.java`, `TEST/PhreakSequencerLifecycleTest.java`
+**Do:**
+1. `Sequence.start`: after `clearData()` and before `onStart`, set the step to 0 (`memory.setStep(0)`), as the original did. Read the two epochs after it, not before: `setStep` advances the step epoch. `DefaultController.restart`: the same, after the output slot is cleared and before `onStart`. `DefaultController.start` keeps its own `setStep(0)`.
+2. A callback that stops the sequence (`Sequencer.stop` from `onStart`) now reaches `Sequence.abort` with the step at 0, not finished, so `abort` deactivates step 0, which was never activated. Before the change, read every `Step.deactivate` and what it calls on a step that was not activated: `LogicGate.deactivate` (`deactivateSignalAdapter`, `propagationTimer.failed`, `resetLogicGateMemory`, the counters, `output.reset`), `SequenceStep.deactivate`, `ActionStep.deactivate`. Each must leave no effect: no failure handler run, no timer cancelled that belongs to something else, no slot freed. Report what each does. If one has an effect, stop and report it: do not guard it in this chunk. The same path exists today in `restart`: a step already deactivated is deactivated again when `onStart` stops the sequence; report it as well.
+3. `docs/sequencing-lifecycle.md`: delete the second overlap (`onStart` on a repeat start).
+4. Tests: `onStart` reads step 0 and `isFinished()` false on a first start, on a start after a left-tuple update, on a child entered again by its parent, and on a veto restart; a sequence whose `onStart` stops it, on a repeat start and on a veto restart, ends with no failure handler run and no job left; a failure handler that calls `restart` at the end of a pass (the step reads `steps.length`) starts the sequence again at step 0 and a further event completes it (no test covered that branch; journal 7.4, Open 3).
+
+**Verify:** G1; the `onStart` tests fail on HEAD; G3 and G11 steps 1 and 3 for `Sequence.start` and `DefaultController.restart`.
+
+---
+
 ### 7.G — Phase 7 gate
 
 **Plan:** Instructions, Per-Phase Gates
 **Gates:** G8, G9, G10, G11
-**Depends on:** 7.9, 7.4, 7.11
+**Depends on:** 7.9, 7.4, 7.11, 7.12, 7.13
 **Do:** Run the four phase gates and report each result.
+- G10: rerun failing rows on 6b.G's commit (`61f5155ef50`), by G10's rule for a failing row (decision of 2026-12-30).
+- `betaFilterIndexed` 10,000 moved between 6b.G and 7.8 (journal 7.9). Find the chunk: that row alone, on 6b.G's commit and on each of 7.1, 7.2, 7.3, 7.10, 7.6 and 7.8, interleaved. Say whether the builders build the benchmark's workload differently (as for `real-4ops`) or the code costs more. A changed workload: re-record the row's figure here, with the reason. A cost: report the chunk and the cause; the exception is the project lead's, and the row goes in `SEQUENCING-RETURN-TO.md`.
+- `real-4ops`: re-record its reference (Breakdown 2.G) from this gate's run. Since 7.9 its XOR and XNOR gates are revertable and hold their match, so it measures more work than the 2.G figure (journal 7.9). Breakdown 5.5's comparison with `real-1type` stands, on the new figure.
 - G8: Phase 7 restores no capability; report "none" and run the G1 suite.
 - G9 rows of Comparison section 4: 4.2 #18 and 4.5 BUG-7 (self-triggering) → 7.10, test `bug7_selfTriggeringStepIsRejectedBeforeItStarts`.
 
