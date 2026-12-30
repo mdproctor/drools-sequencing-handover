@@ -1211,7 +1211,7 @@ Reasons. The first row: Plan 6.1, "The cost at one waiting tuple is accepted". T
 **Do:**
 1. Add `public boolean isFinished() { return step == sequence.steps.length; }` to `SequenceMemory`.
 2. Use it at the two sites of the Plan, both in `Sequence.java`: `Sequence.abort` and `DefaultController.restart`. `DefaultController.next` and `Sequence.fail` keep their comparisons: in `fail`, `steps.length` means the end of a pass, not a finished sequence (Plan 3.9). `SequenceTimerAction.execute` has no test of the step (chunk 3.1b).
-3. Write `docs/sequencing-lifecycle.md`: the two-state table and one line per transition with its method, as Plan 7.4 lists them, and the one overlap of the encoding that Plan 7.4 states: at the end of a pass the step reads `steps.length`, and `isFinished()` is true, while `onEnd` and a loop predicate run.
+3. Write `docs/sequencing-lifecycle.md`: the two-state table and one line per transition with its method, as Plan 7.4 lists them, and the two overlaps of the encoding that Plan 7.4 states (the second, `onStart` on a repeat start, added after the chunk): at the end of a pass the step reads `steps.length`, and `isFinished()` is true, while `onEnd` and a loop predicate run.
 4. `Sequence.java`: add the one line `// Lifecycle: docs/sequencing-lifecycle.md` above the class declaration.
 
 **Verify:** Search: no comparison of the step with `steps.length` outside `isFinished()`, `DefaultController.next` and `Sequence.fail`. The suite passes.
@@ -1430,7 +1430,7 @@ Each chunk adds one DSL form: its view item and condition, its conversion and va
 **Plan:** Phase 5.1, 5.2, 5.3, 5.4
 **Gates:** G1, G2, G3
 **Depends on:** 6.14, 5.5
-**Files:** `docs/sequencing-final-audit.md` (new), `docs/README.md` (index `sequencing-final-audit.md` and `sequencing-call-sites.md`, which 6.10 added without an entry)
+**Files:** `docs/sequencing-final-audit.md` (new), `docs/README.md` (index `sequencing-final-audit.md`, `sequencing-call-sites.md` and `sequencing-lifecycle.md`, which 6.10 and 7.4 added without an entry)
 **Do:**
 1. Walk the tree of Plan 5.1 against the final code and report, per node, allocation or none.
 2. Count the dispatches of Plan 5.2 in the final code and report against the table.
