@@ -135,7 +135,7 @@ shows in the profile: shorten the sequencing part of the chain (for example
 
 ## 12. Topology checks the DSL cannot reach
 
-The rules of Plan 7.10 are built to their text, with limitations accepted at 7.10
+The rules of Plan 7.10 are built to their text, with limitations accepted at 7.10 and confirmed on 2026-12-30
 (Plan 7.10, "Known limitations"): "propagates at activation" ignores output counters, so
 a veto XNOR over a counted, non-revertable custom child restarts without bound and a
 root whose counter is false at 1 counts as propagating; C5 (main root) and S3 miss a veto
