@@ -836,3 +836,27 @@ Not a chunk: the three "To do (small)" items of the review of Phases 3 and 4 and
 **Pivots:** none.
 **Open:** whether a KieBase with a sequence should refuse `FULLY_PARALLEL` is still undecided (Plan 7.11, "Open decision"); `KnowledgeBaseImpl.checkParallelEvaluation` has no case for it today (read).
 **Squash group:** documentation: 7.4 + 7.11.
+
+### 7.G — Phase 7 gate
+**Carried forward:** As 7.11's, with these changes. Branch in `drools/` is at `c48fbc1a835` (7.11); 7.G changed one benchmark file, no engine source. **Phase 7 gate: G8, G9, G10 and G11 pass**, G10 after a correction of the benchmark fixture that the person asked for: it was first reported as not passed on `betaFilterIndexed` 10,000, whose rise came from the fixture as 7.9 left it, not from the engine. No new exception. G1 is unchanged: 687 tests, 0 skipped (`drools-model-compiler` 225; `test-compiler-integration` 462). Phase 7 commits, after `83b2e643e7f` (6b.G): 7.1 `686a951f264`, 7.2 `eda014784d6`, 7.3 `f12665e915c`, 7.10 `8163027601a`, 7.6 `f99231a499d`, 7.8 `7a9c5b3baa7`, 7.9 `e039404dcec`, 7.4 `49288623ee8`, 7.11 `c48fbc1a835`. Hot-method sizes are those of 6b.G. Phase 4.6 (4.6a) depends on this gate. Still open: as 7.11's, without the trace of `betaFilterIndexed`.
+**What changed:** `sequencing-review-bench/src/seqbench/Support.java`: `memory` gives every memory one shared static `Sequence` in place of building one per call, at the person's instruction after the first report (the chunk has no Files field). `baseline.txt` is unchanged.
+**Differed from Plan:** nothing.
+**Nuances:** G9: 4.2 #18 and 4.5 BUG-7 → 7.10, `bug7_selfTriggeringStepIsRejectedBeforeItStarts` (ran, passed). G11 step 1, with `javap` on the phase's classes and by reading: no forwarder on the signal path; the unlabelled `Sequence.Builder.step(...)` overloads and `LogicCircuit.Builder.build()` add arguments, and `step(String, LogicCircuit.Builder)` and `step(String, StepFactory)` call the private `add` and return the builder. Step 2: every non-final instance field of the table classes is in Plan 6.11's "cannot be final" table. Builders, specs, job contexts, `DynamicFilterProto` and `AlphaAdapter` are in no table.
+**Unexpected:** (1) The full `run.sh` (13:39, load 2.4) has all 28 rows inside their limits, but `betaFilterIndexed` 10,000 reads 21.416 ± 0.486, inside only by its wide error. The repeats below put it over. (2) *The trace*, ns/op, `-p tuples=10000`, interleaved, 3 to 6 forks a run; "shared" is a scratchpad copy of `Support` whose `memory` uses one `Sequence` for all tuples:
+
+| Engine | Benchmark sources | Runs |
+|---|---|---|
+| 6b.G | 6b.G | 19.81, 19.67, 19.59, 19.70, 20.02, 19.99 |
+| 7.1, 7.2, 7.3, 7.10, 7.6 | own | 19.85 to 20.27 |
+| 7.8 | 7.8 | 20.10, 20.10, 19.94, 19.96, 20.51, 20.30, 19.87, 20.03 |
+| 7.8 | 7.9 | 21.89, 22.05, 21.93, 22.00 |
+| 7.9 | 7.9 | 21.82, 21.92, 22.17, 22.06 |
+| 7.11 | 7.9 | 22.03, 22.02, 22.28, 22.12, 21.95, 21.77 |
+| 6b.G | 6b.G, shared | 19.09, 19.20, 19.61, 19.32 |
+| 7.11 | 7.9, shared | 19.50, 19.46, 19.45, 19.54 |
+
+So the row moved at 7.9, with the benchmark sources, and not between 6b.G and 7.8 as 7.9's entry concluded. The baseline's `Support.memory` passed a null `Sequence`; 3.7a gave each tuple its own, and 7.9 builds that one with the builder. In production `SequencerMemoryImpl` gives every tuple the node's one `Sequence`. (3) 7.9's conclusion came from its base runs, 22.499 and 22.276 on the 7.8 build. The same class files and sources read 20.12 and 20.07 alone and 19.923 ± 0.346 in a full run today; the session classpath makes no difference. Why they read high is not known. (4) `counterOverhead` any read 955,565 ± 31,574 on the current code (inside) and 889,165 ± 17,578 on the 7.8 build in its full run (over): the fork spread already in the learned notes.
+(5) *After the correction*, `run.sh ReviewBenchmarks` (14:36, load 2.4): all 16 micro rows inside their limits, `betaFilterIndexed` 10,000 at 19.455 ± 0.283, then twice with `-f 6`: 19.907 ± 0.762 and 19.910 ± 0.591 (wider than the interleaved shared runs above, not looked into; both means are below the baseline). The end-to-end rows do not use `Support` and stand from the full run.
+**Pivots:** none.
+**Open:** (1) figures of `betaFilterIndexed` 10,000 between 7.9 and this correction are not comparable with others. (2) The mechanism, extra objects per tuple changing the heap layout, is inferred from the shared variant; no profile was taken. (3) Instructions G10 does not say what a row is whose single run passes on a wide error and whose tighter repeats fail; read here as not passed.
+**Squash group:** with 7.9, whose fixture it corrects.
